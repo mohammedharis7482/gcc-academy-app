@@ -1,6 +1,7 @@
 import { seedAdminDirectory } from '@/data/admin';
-import { AdminDirectory, AdminOperationsPayload } from '@/types/admin';
-import { adminStorageKeys, readAdminValueResult, writeAdminValue } from '@/utils/admin-storage';
+import { AdminAnnouncementAudience, AdminAnnouncementRecord, AdminDirectory, AdminOperationsPayload } from '@/types/admin';
+import { AcademyCommunicationUpdate } from '@/types/updates';
+import { adminStorageKeys, clearAdminStorage, readAdminValueResult, writeAdminValue } from '@/utils/admin-storage';
 
 export const emptyAdminOperations: AdminOperationsPayload = { payments: [], decisions: [], enrolments: [], coaches: [], announcements: [], squadOverrides: [], expenses: [], incomes: [], memberOverrides: [] };
 
@@ -47,4 +48,45 @@ export const adminService = {
   saveOperations(payload: AdminOperationsPayload) {
     return writeAdminValue(adminStorageKeys.adminOperations, payload);
   },
+  clearOperations() {
+    return clearAdminStorage();
+  },
 };
+
+const audienceLabels: Readonly<Record<AdminAnnouncementAudience, string>> = {
+  'all-players': 'All academy players',
+  'selected-categories': 'Selected squads',
+  coaches: 'Coaching staff',
+};
+
+/**
+ * Turns Admin announcements into Player Updates entries.
+ *
+ * `coaches` announcements never reach a player. `all-players` reaches everyone,
+ * and `selected-categories` reaches only players whose own category is targeted.
+ */
+export function adminAnnouncementUpdates(announcements: readonly AdminAnnouncementRecord[], playerCategoryIds: readonly string[]): readonly AcademyCommunicationUpdate[] {
+  return announcements
+    .filter((announcement) => {
+      if (announcement.audience === 'coaches') return false;
+      if (announcement.audience === 'all-players') return true;
+      return announcement.categoryIds.some((categoryId) => playerCategoryIds.includes(categoryId));
+    })
+    .map<AcademyCommunicationUpdate>((announcement) => ({
+      id: `admin-announcement-update-${announcement.id}`,
+      category: announcement.category ?? 'General Notice',
+      priority: announcement.priority,
+      title: announcement.title,
+      preview: announcement.message,
+      message: announcement.message,
+      publishedAt: announcement.publishedAt,
+      relativeTime: 'Just now',
+      dateGroup: 'Today',
+      senderName: announcement.publishedBy,
+      senderRole: 'Academy Admin',
+      audienceLabel: audienceLabels[announcement.audience],
+      actionType: 'none',
+      metadata: { audience: audienceLabels[announcement.audience] },
+      initiallyRead: false,
+    }));
+}

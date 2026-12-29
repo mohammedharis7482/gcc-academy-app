@@ -1,9 +1,10 @@
 import { createContext, ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 
 import { adminDemoConfig } from '@/config/admin';
-import { useAdminAnnouncements } from '@/contexts/admin-announcements-context';
+import { useProfile } from '@/contexts/profile-context';
+import { useUpdates } from '@/contexts/updates-context';
 import { buildAdminOverview, buildCoachSalaries, buildCollectionSummary, buildExpenseBreakdown, buildMoneySummary, buildSquadReports, seedAdminDirectory } from '@/data/admin';
-import { adminService, emptyAdminOperations } from '@/services/admin-service';
+import { adminAnnouncementUpdates, adminService, emptyAdminOperations } from '@/services/admin-service';
 import { AdminActivityEntry, AdminAnnouncementInput, AdminAnnouncementRecord, AdminApprovalItem, AdminCoach, AdminCoachInput, AdminDirectory, AdminEnrolmentInput, AdminExpense, AdminExpenseInput, AdminFeeRecord, AdminIncome, AdminIncomeInput, AdminMember, AdminMemberEditInput, AdminOperationsPayload, AdminPaymentInput, AdminSalaryPaymentInput, AdminSquad, AdminSquadOverride, ApprovalState } from '@/types/admin';
 import { formatCurrency } from '@/utils/format';
 
@@ -52,17 +53,25 @@ interface AdminDataContextValue {
   recordIncome: (input: AdminIncomeInput) => Promise<SaveResult<AdminIncome>>;
   payCoachSalary: (input: AdminSalaryPaymentInput) => Promise<SaveResult<AdminExpense>>;
   retry: () => void;
+  /** Clears every Admin record saved on this device. Used by the demo reset. */
+  resetAdminData: () => Promise<void>;
 }
 
 const AdminDataContext = createContext<AdminDataContextValue | undefined>(undefined);
 
 /**
- * Admin read model. The typed local directory is merged with the operations the
+ * Academy records: members, guardians, squads, coaches, fees, money and
+ * announcements. The typed local directory is merged with the operations the
  * Admin has saved on this device, so every screen reads one consistent state
  * without any network layer.
+ *
+ * It is mounted in the root layout, not inside `(admin)`, because these records
+ * are the single source the Coach and Player modules read too. Only Admin screens
+ * call the write actions.
  */
 export function AdminDataProvider({ children }: { readonly children: ReactNode }) {
-  const { refresh: refreshPlayerAnnouncementFeed } = useAdminAnnouncements();
+  const { syncAdminAnnouncementUpdates } = useUpdates();
+  const { session } = useProfile();
   const [directory, setDirectory] = useState<AdminDirectory>(seedAdminDirectory);
   const [operations, setOperations] = useState<AdminOperationsPayload>(emptyAdminOperations);
   const operationsRef = useRef(operations);
@@ -73,6 +82,9 @@ export function AdminDataProvider({ children }: { readonly children: ReactNode }
 
   useEffect(() => { operationsRef.current = operations; }, [operations]);
 
+  /** Saves are refused until stored records have loaded, so a fast tap cannot overwrite them with an empty payload. */
+  const loadedRef = useRef(false);
+
   const load = useCallback(async () => {
     setStatus('loading');
     try {
@@ -80,6 +92,7 @@ export function AdminDataProvider({ children }: { readonly children: ReactNode }
       setDirectory(loadedDirectory);
       setOperations(loadedOperations.payload);
       operationsRef.current = loadedOperations.payload;
+      loadedRef.current = true;
       setStorageWarning(loadedOperations.failed);
       setStatus('ready');
     } catch {
@@ -89,7 +102,7 @@ export function AdminDataProvider({ children }: { readonly children: ReactNode }
   useEffect(() => { void load(); }, [load]);
 
   const persist = useCallback(async (next: AdminOperationsPayload) => {
-    if (savingRef.current) return false;
+    if (savingRef.current || !loadedRef.current) return false;
     savingRef.current = true;
     setIsSaving(true);
     const saved = await adminService.saveOperations(next);
@@ -185,6 +198,12 @@ export function AdminDataProvider({ children }: { readonly children: ReactNode }
 
   const announcements = operations.announcements;
 
+  // Admin announcements reach the Player Updates feed for the signed-in player's squads.
+  const playerCategoryIds = useMemo(() => session?.role === 'player' ? session.categoryIds ?? [] : [], [session]);
+  useEffect(() => {
+    syncAdminAnnouncementUpdates(adminAnnouncementUpdates(announcements, playerCategoryIds));
+  }, [announcements, playerCategoryIds, syncAdminAnnouncementUpdates]);
+
   const overview = useMemo(() => buildAdminOverview(members, coaches, squads, approvals.filter((approval) => approval.state === 'pending').length), [approvals, coaches, members, squads]);
 
   const getMember = useCallback((id: string) => members.find((member) => member.id === id || member.playerId === id), [members]);
@@ -262,11 +281,8 @@ export function AdminDataProvider({ children }: { readonly children: ReactNode }
   const postAnnouncement = useCallback(async (input: AdminAnnouncementInput): Promise<SaveResult<AdminAnnouncementRecord>> => {
     const value: AdminAnnouncementRecord = { ...input, id: `admin-announcement-${Date.now()}`, publishedBy: adminDemoConfig.admin.name, publishedAt: todayLabel() };
     const next: AdminOperationsPayload = { ...operationsRef.current, announcements: [value, ...operationsRef.current.announcements] };
-    if (!await persist(next)) return { error: 'The announcement could not be saved on this device.' };
-    // The Player Updates bridge lives in the root layout, so tell it to re-read.
-    refreshPlayerAnnouncementFeed();
-    return { value };
-  }, [persist, refreshPlayerAnnouncementFeed]);
+    return await persist(next) ? { value } : { error: 'The announcement could not be saved on this device.' };
+  }, [persist]);
 
   const updateSquad = useCallback(async (override: AdminSquadOverride): Promise<SaveResult<AdminSquad>> => {
     const squad = squads.find((item) => item.id === override.squadId);
@@ -336,14 +352,21 @@ export function AdminDataProvider({ children }: { readonly children: ReactNode }
     return await persist(next) ? { value } : { error: 'The salary payment could not be saved on this device.' };
   }, [coaches, expenses, persist]);
 
+  const resetAdminData = useCallback(async () => {
+    await adminService.clearOperations();
+    setOperations(emptyAdminOperations);
+    operationsRef.current = emptyAdminOperations;
+    setStorageWarning(false);
+  }, []);
+
   const value = useMemo(() => ({
     status, isSaving, storageWarning, directory, members, coaches, squads, feeRecords, approvals, activity,
     announcements, expenses, incomes, overview,
     getMember, getCoach, getSquad, getFeeRecord, getMemberFees, getSquadMembers, getCollectionSummary, getSquadReports,
     getMoneySummary, getExpenseBreakdown, getCoachSalaries, getExpense,
     recordPayment, decideApproval, enrolMember, addCoach, postAnnouncement, updateSquad, updateMember,
-    recordExpense, recordIncome, payCoachSalary, retry: load,
-  }), [activity, addCoach, announcements, approvals, coaches, decideApproval, directory, enrolMember, expenses, feeRecords, getCoach, getCoachSalaries, getCollectionSummary, getExpense, getExpenseBreakdown, getFeeRecord, getMember, getMemberFees, getMoneySummary, getSquad, getSquadMembers, getSquadReports, incomes, isSaving, load, members, overview, payCoachSalary, postAnnouncement, recordExpense, recordIncome, recordPayment, squads, status, storageWarning, updateMember, updateSquad]);
+    recordExpense, recordIncome, payCoachSalary, retry: load, resetAdminData,
+  }), [activity, addCoach, announcements, approvals, coaches, decideApproval, directory, enrolMember, expenses, feeRecords, getCoach, getCoachSalaries, getCollectionSummary, getExpense, getExpenseBreakdown, getFeeRecord, getMember, getMemberFees, getMoneySummary, getSquad, getSquadMembers, getSquadReports, incomes, isSaving, load, members, overview, payCoachSalary, postAnnouncement, recordExpense, recordIncome, recordPayment, squads, status, storageWarning, updateMember, updateSquad, resetAdminData]);
 
   return <AdminDataContext.Provider value={value}>{children}</AdminDataContext.Provider>;
 }
