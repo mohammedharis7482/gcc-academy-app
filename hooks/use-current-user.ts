@@ -5,6 +5,7 @@ import { useAdminData } from '@/contexts/admin-data-context';
 import { useProfile } from '@/contexts/profile-context';
 import { AcademyPlayer, SquadSummary } from '@/types/academy';
 import { AdminCoach } from '@/types/admin';
+import { PlayerProfile } from '@/types/profile';
 
 /**
  * The signed-in player, resolved from the session against the live roster.
@@ -21,6 +22,14 @@ export function useCurrentPlayer(): { readonly player: AcademyPlayer | undefined
     const squad = player ? squads.find((item) => item.id === player.squadId) : undefined;
     return { player, squad, headCoach: squad ? getCoach(squad.headCoachId) : undefined };
   }, [getCoach, getPlayer, session, squads]);
+}
+
+/** The signed-in player's profile, membership and fees, read from the academy records. */
+export function useCurrentPlayerProfile(): { readonly profile: PlayerProfile | null; readonly status: 'loading' | 'ready' | 'error'; retry: () => void } {
+  const { session } = useProfile();
+  const { getPlayerProfile, status, retry } = useAdminData();
+  const profile = useMemo(() => session?.role === 'player' ? getPlayerProfile(session.profileId ?? session.userId) ?? null : null, [getPlayerProfile, session]);
+  return { profile, status, retry };
 }
 
 interface CurrentCoach {

@@ -2,10 +2,12 @@ import { createContext, ReactNode, useCallback, useContext, useEffect, useMemo, 
 
 import { adminDemoConfig } from '@/config/admin';
 import { useProfile } from '@/contexts/profile-context';
-import { useUpdates } from '@/contexts/updates-context';
+import { academyRecordUpdatePrefix, useUpdates } from '@/contexts/updates-context';
 import { buildAdminOverview, buildCoachSalaries, buildCollectionSummary, buildExpenseBreakdown, buildMoneySummary, buildSquadReports, seedAdminDirectory } from '@/data/admin';
 import { adminAnnouncementUpdates, adminService, emptyAdminOperations } from '@/services/admin-service';
+import { buildPlayerProfile, feeUpdates } from '@/services/player-profile-service';
 import { AdminActivityEntry, AdminAnnouncementInput, AdminAnnouncementRecord, AdminApprovalItem, AdminCoach, AdminCoachInput, AdminDirectory, AdminEnrolmentInput, AdminExpense, AdminExpenseInput, AdminFeeRecord, AdminIncome, AdminIncomeInput, AdminMember, AdminMemberEditInput, AdminOperationsPayload, AdminPaymentInput, AdminSalaryPaymentInput, AdminSquad, AdminSquadOverride, ApprovalState } from '@/types/admin';
+import { PlayerProfile } from '@/types/profile';
 import { formatCurrency } from '@/utils/format';
 
 type AdminDataStatus = 'loading' | 'ready' | 'error';
@@ -41,6 +43,8 @@ interface AdminDataContextValue {
   getExpenseBreakdown: (period: string) => ReturnType<typeof buildExpenseBreakdown>;
   getCoachSalaries: (period: string) => ReturnType<typeof buildCoachSalaries>;
   getExpense: (id: string) => AdminExpense | undefined;
+  /** The Player/Parent view of a member: identity, squad, guardian, membership and fees. */
+  getPlayerProfile: (memberId: string) => PlayerProfile | undefined;
   readonly overview: ReturnType<typeof buildAdminOverview>;
   recordPayment: (input: AdminPaymentInput) => Promise<SaveResult<AdminFeeRecord>>;
   decideApproval: (approvalId: string, state: Exclude<ApprovalState, 'pending'>) => Promise<SaveResult<AdminApprovalItem>>;
@@ -70,7 +74,7 @@ const AdminDataContext = createContext<AdminDataContextValue | undefined>(undefi
  * call the write actions.
  */
 export function AdminDataProvider({ children }: { readonly children: ReactNode }) {
-  const { syncAdminAnnouncementUpdates } = useUpdates();
+  const { syncAcademyRecordUpdates } = useUpdates();
   const { session } = useProfile();
   const [directory, setDirectory] = useState<AdminDirectory>(seedAdminDirectory);
   const [operations, setOperations] = useState<AdminOperationsPayload>(emptyAdminOperations);
@@ -198,11 +202,6 @@ export function AdminDataProvider({ children }: { readonly children: ReactNode }
 
   const announcements = operations.announcements;
 
-  // Admin announcements reach the Player Updates feed for the signed-in player's squads.
-  const playerCategoryIds = useMemo(() => session?.role === 'player' ? session.categoryIds ?? [] : [], [session]);
-  useEffect(() => {
-    syncAdminAnnouncementUpdates(adminAnnouncementUpdates(announcements, playerCategoryIds));
-  }, [announcements, playerCategoryIds, syncAdminAnnouncementUpdates]);
 
   const overview = useMemo(() => buildAdminOverview(members, coaches, squads, approvals.filter((approval) => approval.state === 'pending').length), [approvals, coaches, members, squads]);
 
@@ -218,6 +217,21 @@ export function AdminDataProvider({ children }: { readonly children: ReactNode }
   const getExpenseBreakdown = useCallback((period: string) => buildExpenseBreakdown(expenses, period), [expenses]);
   const getCoachSalaries = useCallback((period: string) => buildCoachSalaries(coaches, expenses, period), [coaches, expenses]);
   const getExpense = useCallback((id: string) => expenses.find((expense) => expense.id === id), [expenses]);
+  const getPlayerProfile = useCallback((memberId: string) => {
+    const member = getMember(memberId);
+    if (!member) return undefined;
+    return buildPlayerProfile({ member, squad: squads.find((squad) => squad.id === member.squadId), coaches, fees: getMemberFees(member.id) });
+  }, [coaches, getMember, getMemberFees, squads]);
+
+  // The signed-in player's Updates feed: Admin announcements for their current squad,
+  // and payment reminders or confirmations that follow their fee records.
+  const viewerProfileId = session?.role === 'player' ? session.profileId ?? session.userId : undefined;
+  const viewer = useMemo(() => viewerProfileId ? getMember(viewerProfileId) : undefined, [getMember, viewerProfileId]);
+  const viewerProfile = useMemo(() => viewer ? getPlayerProfile(viewer.id) : undefined, [getPlayerProfile, viewer]);
+  useEffect(() => {
+    const announcementUpdates = adminAnnouncementUpdates(announcements, viewer ? [viewer.squadId] : [], academyRecordUpdatePrefix);
+    syncAcademyRecordUpdates(viewerProfile ? [...feeUpdates(viewerProfile, academyRecordUpdatePrefix), ...announcementUpdates] : announcementUpdates);
+  }, [announcements, syncAcademyRecordUpdates, viewer, viewerProfile]);
 
   const recordPayment = useCallback(async (input: AdminPaymentInput): Promise<SaveResult<AdminFeeRecord>> => {
     const record = feeRecords.find((item) => item.id === input.feeId);
@@ -363,10 +377,10 @@ export function AdminDataProvider({ children }: { readonly children: ReactNode }
     status, isSaving, storageWarning, directory, members, coaches, squads, feeRecords, approvals, activity,
     announcements, expenses, incomes, overview,
     getMember, getCoach, getSquad, getFeeRecord, getMemberFees, getSquadMembers, getCollectionSummary, getSquadReports,
-    getMoneySummary, getExpenseBreakdown, getCoachSalaries, getExpense,
+    getMoneySummary, getExpenseBreakdown, getCoachSalaries, getExpense, getPlayerProfile,
     recordPayment, decideApproval, enrolMember, addCoach, postAnnouncement, updateSquad, updateMember,
     recordExpense, recordIncome, payCoachSalary, retry: load, resetAdminData,
-  }), [activity, addCoach, announcements, approvals, coaches, decideApproval, directory, enrolMember, expenses, feeRecords, getCoach, getCoachSalaries, getCollectionSummary, getExpense, getExpenseBreakdown, getFeeRecord, getMember, getMemberFees, getMoneySummary, getSquad, getSquadMembers, getSquadReports, incomes, isSaving, load, members, overview, payCoachSalary, postAnnouncement, recordExpense, recordIncome, recordPayment, squads, status, storageWarning, updateMember, updateSquad, resetAdminData]);
+  }), [activity, addCoach, announcements, approvals, coaches, decideApproval, directory, enrolMember, expenses, feeRecords, getCoach, getCoachSalaries, getCollectionSummary, getExpense, getExpenseBreakdown, getFeeRecord, getMember, getMemberFees, getMoneySummary, getPlayerProfile, getSquad, getSquadMembers, getSquadReports, incomes, isSaving, load, members, overview, payCoachSalary, postAnnouncement, recordExpense, recordIncome, recordPayment, squads, status, storageWarning, updateMember, updateSquad, resetAdminData]);
 
   return <AdminDataContext.Provider value={value}>{children}</AdminDataContext.Provider>;
 }

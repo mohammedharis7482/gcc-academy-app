@@ -15,7 +15,8 @@ interface UpdatesContextValue {
   syncAssessmentUpdates: (updates: readonly AcademyCommunicationUpdate[]) => void;
   syncTrainingUpdates: (updates: readonly AcademyCommunicationUpdate[]) => void;
   syncOperationUpdates: (updates: readonly AcademyCommunicationUpdate[]) => void;
-  syncAdminAnnouncementUpdates: (updates: readonly AcademyCommunicationUpdate[]) => void;
+  /** Announcements and payment status from the academy records. */
+  syncAcademyRecordUpdates: (updates: readonly AcademyCommunicationUpdate[]) => void;
   retry: () => void;
 }
 
@@ -23,8 +24,8 @@ const initialState: UpdatesState = { updates: [], readIds: new Set<string>(), st
 const assessmentUpdatePrefix = 'coach-assessment-update-';
 const trainingUpdatePrefix = 'coach-training-update-';
 const operationUpdatePrefix = 'coach-operation-update-';
-const adminAnnouncementUpdatePrefix = 'admin-announcement-update-';
-const domainUpdatePrefixes = [assessmentUpdatePrefix, trainingUpdatePrefix, operationUpdatePrefix, adminAnnouncementUpdatePrefix] as const;
+export const academyRecordUpdatePrefix = 'academy-record-update-';
+const domainUpdatePrefixes = [assessmentUpdatePrefix, trainingUpdatePrefix, operationUpdatePrefix, academyRecordUpdatePrefix] as const;
 function isDomainUpdateId(id: string) { return domainUpdatePrefixes.some((prefix) => id.startsWith(prefix)); }
 
 function updatesReducer(state: UpdatesState, action: UpdatesAction): UpdatesState {
@@ -49,8 +50,8 @@ function updatesReducer(state: UpdatesState, action: UpdatesAction): UpdatesStat
       const otherUpdates = state.updates.filter((item) => !item.id.startsWith(operationUpdatePrefix));
       return { ...state, updates: [...action.updates, ...otherUpdates] };
     }
-    case 'sync-admin-announcement-updates': {
-      const otherUpdates = state.updates.filter((item) => !item.id.startsWith(adminAnnouncementUpdatePrefix));
+    case 'sync-academy-record-updates': {
+      const otherUpdates = state.updates.filter((item) => !item.id.startsWith(academyRecordUpdatePrefix));
       return { ...state, updates: [...action.updates, ...otherUpdates] };
     }
     case 'replace-read-state': return { ...state, readIds: action.readIds };
@@ -105,12 +106,12 @@ export function UpdatesProvider({ children }: { children: ReactNode }) {
   const syncOperationUpdates = useCallback((updates: readonly AcademyCommunicationUpdate[]) => {
     dispatch({ type: 'sync-operation-updates', updates });
   }, []);
-  const syncAdminAnnouncementUpdates = useCallback((updates: readonly AcademyCommunicationUpdate[]) => {
-    dispatch({ type: 'sync-admin-announcement-updates', updates });
+  const syncAcademyRecordUpdates = useCallback((updates: readonly AcademyCommunicationUpdate[]) => {
+    dispatch({ type: 'sync-academy-record-updates', updates });
   }, []);
   const retry = useCallback(() => { void loadUpdates(dispatch); }, []);
   const unreadCount = state.updates.reduce((count, update) => count + (state.readIds.has(update.id) ? 0 : 1), 0);
-  const value = useMemo(() => ({ updates: state.updates, status: state.status, unreadCount, isRead, markRead, markAllRead, resetReadState, syncAssessmentUpdates, syncTrainingUpdates, syncOperationUpdates, syncAdminAnnouncementUpdates, retry }), [isRead, markAllRead, markRead, resetReadState, retry, state.status, state.updates, syncAdminAnnouncementUpdates, syncAssessmentUpdates, syncOperationUpdates, syncTrainingUpdates, unreadCount]);
+  const value = useMemo(() => ({ updates: state.updates, status: state.status, unreadCount, isRead, markRead, markAllRead, resetReadState, syncAssessmentUpdates, syncTrainingUpdates, syncOperationUpdates, syncAcademyRecordUpdates, retry }), [isRead, markAllRead, markRead, resetReadState, retry, state.status, state.updates, syncAcademyRecordUpdates, syncAssessmentUpdates, syncOperationUpdates, syncTrainingUpdates, unreadCount]);
   return <UpdatesContext.Provider value={value}>{children}</UpdatesContext.Provider>;
 }
 

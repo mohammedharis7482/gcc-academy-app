@@ -11,10 +11,11 @@ import { ProfileHeader, ProfileMenuGroup, ProfileMenuItem, ProfileSection, Surfa
 import { ContentState } from '@/components/states/content-state';
 import { useProfile } from '@/contexts/profile-context';
 import { layout } from '@/design/tokens';
+import { useCurrentPlayerProfile } from '@/hooks/use-current-user';
 import { useSingleNavigation } from '@/hooks/use-single-navigation';
 
 export default function ProfileScreen() {
-  const router = useRouter(); const { profile, status, retry, logout } = useProfile(); const [logoutVisible, setLogoutVisible] = useState(false); const [logoutPending, setLogoutPending] = useState(false); const logoutPendingRef = useRef(false);
+  const router = useRouter(); const { logout } = useProfile(); const { profile, status, retry } = useCurrentPlayerProfile(); const [logoutVisible, setLogoutVisible] = useState(false); const [logoutPending, setLogoutPending] = useState(false); const logoutPendingRef = useRef(false);
   const navigateOnce = useSingleNavigation();
   if (status === 'loading') return <AppScreen><ProfileSkeleton /></AppScreen>;
   if (status === 'error') return <AppScreen><ProfileHeader /><ContentState type="error" title="Profile unavailable" message="The player account could not be loaded." onRetry={retry} /></AppScreen>;

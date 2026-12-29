@@ -24,6 +24,8 @@ export const adminDemoConfig = {
     currentPeriod: 'July 2026',
     periods: ['July 2026', 'June 2026', 'May 2026'] as const,
     dueDate: demoConfig.player.feeDueDate,
+    /** Next membership renewal, the first day after the current billing period. */
+    renewalDate: '1 August 2026',
     monthlyFeeByCategory: { U10: 1000, U13: demoConfig.player.feeAmount, U15: 1400 },
   },
   squadCapacity: 24,

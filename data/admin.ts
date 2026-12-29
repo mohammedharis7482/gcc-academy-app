@@ -39,6 +39,7 @@ function feeStatusFor(player: AcademyPlayer, enrolment: EnrolmentStatus): AdminF
 }
 
 function guardianFor(player: AcademyPlayer, index: number) {
+  if (player.id === 'player-ayaan') return demoConfig.player.guardian;
   const surname = player.name.split(' ').slice(-1)[0];
   return {
     name: `${guardianFirstNames[index % guardianFirstNames.length]} ${surname}`,

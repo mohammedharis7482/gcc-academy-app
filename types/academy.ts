@@ -47,7 +47,6 @@ export interface SharedSkillAssessment { readonly id: string; readonly playerId:
 export interface SharedCoachFeedback { readonly id: string; readonly playerId: string; readonly playerName: string; readonly coachId: string; readonly focus: string; readonly updatedAt: string; readonly date: string; readonly comment: string }
 export interface SharedLessonReference { readonly id: string; readonly title: string; readonly assignedPlayerIds: readonly string[] }
 export interface SharedAcademyUpdate { readonly id: string; readonly title: string; readonly summary: string; readonly publishedAt: string }
-export interface SharedFeeRecord { readonly id: string; readonly playerId: string; readonly amount: number; readonly status: 'pending' | 'paid' | 'overdue'; readonly dueDate: string }
 export interface CoachDashboardTask { readonly id: string; readonly type: 'attendance' | 'assessment' | 'training-plan' | 'announcement'; readonly title: string; readonly supportingText: string; readonly status: CoachTaskStatus; readonly targetTab: 'players' | 'attendance' | 'training' }
 
 export interface SharedAcademyData {
@@ -61,6 +60,5 @@ export interface SharedAcademyData {
   readonly recentFeedback: readonly SharedCoachFeedback[];
   readonly assignedLessons: readonly SharedLessonReference[];
   readonly latestUpdate: SharedAcademyUpdate;
-  readonly feeRecords: readonly SharedFeeRecord[];
   readonly tasks: readonly CoachDashboardTask[];
 }

@@ -64,6 +64,5 @@ export interface HomeDashboard {
   progress: ProgressSummary;
   latestFeedback: CoachFeedback | null;
   continueLearning: LearningVideo | null;
-  feeReminder: FeeReminder | null;
   latestUpdate: AcademyUpdate | null;
 }

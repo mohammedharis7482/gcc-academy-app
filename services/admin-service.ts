@@ -65,7 +65,7 @@ const audienceLabels: Readonly<Record<AdminAnnouncementAudience, string>> = {
  * `coaches` announcements never reach a player. `all-players` reaches everyone,
  * and `selected-categories` reaches only players whose own category is targeted.
  */
-export function adminAnnouncementUpdates(announcements: readonly AdminAnnouncementRecord[], playerCategoryIds: readonly string[]): readonly AcademyCommunicationUpdate[] {
+export function adminAnnouncementUpdates(announcements: readonly AdminAnnouncementRecord[], playerCategoryIds: readonly string[], idPrefix: string): readonly AcademyCommunicationUpdate[] {
   return announcements
     .filter((announcement) => {
       if (announcement.audience === 'coaches') return false;
@@ -73,7 +73,7 @@ export function adminAnnouncementUpdates(announcements: readonly AdminAnnounceme
       return announcement.categoryIds.some((categoryId) => playerCategoryIds.includes(categoryId));
     })
     .map<AcademyCommunicationUpdate>((announcement) => ({
-      id: `admin-announcement-update-${announcement.id}`,
+      id: `${idPrefix}announcement-${announcement.id}`,
       category: announcement.category ?? 'General Notice',
       priority: announcement.priority,
       title: announcement.title,

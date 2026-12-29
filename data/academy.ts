@@ -44,7 +44,7 @@ function buildPlayer(name: string, index: number, category: AgeCategory): Academ
     age: category === 'U10' ? 10 : category === 'U13' ? 13 : 15,
     position: isAyaan ? 'Midfielder' : positions[index % positions.length],
     dominantFoot: feet[index % feet.length],
-    joiningDate: `${String(5 + (index % 20)).padStart(2, '0')} ${['January', 'June', 'September'][index % 3]} ${2022 + (index % 4)}`,
+    joiningDate: isAyaan ? demoConfig.player.joiningDate : `${String(5 + (index % 20)).padStart(2, '0')} ${['January', 'June', 'September'][index % 3]} ${2022 + (index % 4)}`,
     avatar: null,
     attendance: { percentage: attendancePercentage, present: isAyaan ? 15 : 13 + (index % 4), absent: isAyaan ? 1 : index % 3, late: isAyaan ? 1 : index % 2, currentStatus: sessionStatuses[index], lastAttendanceDate: demoConfig.timeline.latestAssessmentDate },
     latestRating: rating,
@@ -86,7 +86,6 @@ export const sharedAcademyData: SharedAcademyData = {
   recentFeedback: [...latestFeedback, ...historicalFeedback],
   assignedLessons: learningLessons.map((lesson) => ({ id: lesson.id, title: lesson.title, assignedPlayerIds: academyPlayers.filter((player) => player.assignedLessonIds.includes(lesson.id)).map((player) => player.id) })),
   latestUpdate: { id: 'weekend-training-time-updated', title: 'Weekend Training Time Updated', summary: 'Saturday’s U13 session starts at 4:30 PM.', publishedAt: '2 hours ago' },
-  feeRecords: [{ id: 'fee-july-2026', playerId: 'player-ayaan', amount: demoConfig.player.feeAmount, status: 'pending', dueDate: demoConfig.player.feeDueDate }],
   tasks: [
     { id: 'complete-attendance', type: 'attendance', title: 'Complete U13 attendance', supportingText: '19 of 20 players marked', status: 'pending', targetTab: 'attendance' },
     { id: 'add-feedback', type: 'assessment', title: 'Add feedback for 4 players', supportingText: 'Post-session development notes', status: 'pending', targetTab: 'players' },

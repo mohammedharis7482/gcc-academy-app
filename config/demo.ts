@@ -31,5 +31,7 @@ export const demoConfig = {
     feeAmountDisplay: '₹1,200',
     feeDueDate: '15 July 2026',
     feeDueDateShort: '15 July',
+    joiningDate: '10 June 2024',
+    guardian: { name: 'Mohammed Shafi', relationship: 'Father', phone: '+91 98460 31712', email: 'mohammed.shafi@guardian.gccacademy.in' },
   },
 } as const;

@@ -1,5 +1,4 @@
 import { AcademySupportContact } from '@/types/profile';
-import { demoConfig } from '@/config/demo';
 
 export const academySupportContact: AcademySupportContact = {
   phone: '+91 95392 67730',
@@ -9,8 +8,10 @@ export const academySupportContact: AcademySupportContact = {
   isDemo: false,
 };
 
-export const academyPaymentInstructions = [
-  'Pay the academy office directly by cash or approved bank transfer.',
-  `Mention the player ID ${demoConfig.player.playerId} with every payment.`,
-  'Payment confirmation is recorded by academy accounts.',
-] as const;
+export function paymentInstructionsFor(playerId: string): readonly string[] {
+  return [
+    'Pay the academy office directly by cash or approved bank transfer.',
+    `Mention the player ID ${playerId} with every payment.`,
+    'Payment confirmation is recorded by academy accounts.',
+  ];
+}

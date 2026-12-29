@@ -3,15 +3,10 @@ import { createContext, ReactNode, useCallback, useContext, useEffect, useMemo, 
 import { demoConfig } from '@/config/demo';
 import { defaultNotificationPreferences } from '@/data/profile';
 import { mockAuthService } from '@/services/mock-auth-service';
-import { profileService } from '@/services/profile-service';
-import { AppLanguage, MockSession, NotificationPreferenceKey, NotificationPreferences, PlayerProfile, SignInCredentials } from '@/types/profile';
+import { AppLanguage, MockSession, NotificationPreferenceKey, NotificationPreferences, SignInCredentials } from '@/types/profile';
 import { readStoredValue, removeStoredValue, storageKeys, writeStoredValue } from '@/utils/app-storage';
 
-type ProfileLoadStatus = 'loading' | 'ready' | 'error';
-
 interface ProfileState {
-  readonly profile: PlayerProfile | null;
-  readonly status: ProfileLoadStatus;
   readonly preferences: NotificationPreferences;
   readonly session: MockSession | null;
   readonly isAuthLoading: boolean;
@@ -19,9 +14,6 @@ interface ProfileState {
 }
 
 type ProfileAction =
-  | { readonly type: 'loading' }
-  | { readonly type: 'load-success'; readonly profile: PlayerProfile | null }
-  | { readonly type: 'load-error' }
   | { readonly type: 'toggle-preference'; readonly key: NotificationPreferenceKey }
   | { readonly type: 'restore-settings'; readonly preferences: NotificationPreferences; readonly language: AppLanguage }
   | { readonly type: 'set-language'; readonly language: AppLanguage }
@@ -34,15 +26,12 @@ interface ProfileContextValue extends ProfileState {
   togglePreference: (key: NotificationPreferenceKey) => void;
   setLanguage: (language: AppLanguage) => void;
   resetSettings: () => void;
-  retry: () => void;
   signIn: (credentials: SignInCredentials) => Promise<MockSession | null>;
   logout: () => Promise<void>;
   readonly isAuthenticated: boolean;
 }
 
 const initialState: ProfileState = {
-  profile: null,
-  status: 'loading',
   preferences: defaultNotificationPreferences,
   session: null,
   isAuthLoading: true,
@@ -51,9 +40,6 @@ const initialState: ProfileState = {
 
 function profileReducer(state: ProfileState, action: ProfileAction): ProfileState {
   switch (action.type) {
-    case 'loading': return { ...state, status: 'loading' };
-    case 'load-success': return { ...state, profile: action.profile, status: 'ready' };
-    case 'load-error': return { ...state, status: 'error' };
     case 'toggle-preference': return { ...state, preferences: { ...state.preferences, [action.key]: !state.preferences[action.key] } };
     case 'restore-settings': return { ...state, preferences: action.preferences, selectedLanguage: action.language };
     case 'set-language': return { ...state, selectedLanguage: action.language };
@@ -87,12 +73,6 @@ function isLanguage(value: unknown): value is AppLanguage { return value === 'en
 
 export function ProfileProvider({ children }: { children: ReactNode }) {
   const [state, dispatch] = useReducer(profileReducer, initialState);
-  const loadProfile = useCallback(async () => {
-    dispatch({ type: 'loading' });
-    try { dispatch({ type: 'load-success', profile: await profileService.getProfile() }); }
-    catch { dispatch({ type: 'load-error' }); }
-  }, []);
-  useEffect(() => { void loadProfile(); }, [loadProfile]);
   useEffect(() => {
     void Promise.all([
       readStoredValue(storageKeys.authSession, isStoredSession),
@@ -125,7 +105,7 @@ export function ProfileProvider({ children }: { children: ReactNode }) {
   }, []);
   const logout = useCallback(async () => { await removeStoredValue(storageKeys.authSession); dispatch({ type: 'logout' }); }, []);
   const isAuthenticated = state.session !== null;
-  const value = useMemo(() => ({ ...state, isAuthenticated, togglePreference, setLanguage, resetSettings, retry: loadProfile, signIn, logout }), [isAuthenticated, loadProfile, logout, resetSettings, setLanguage, signIn, state, togglePreference]);
+  const value = useMemo(() => ({ ...state, isAuthenticated, togglePreference, setLanguage, resetSettings, signIn, logout }), [isAuthenticated, logout, resetSettings, setLanguage, signIn, state, togglePreference]);
   return <ProfileContext.Provider value={value}>{children}</ProfileContext.Provider>;
 }
 
