@@ -2,6 +2,7 @@ import { createContext, ReactNode, useCallback, useContext, useEffect, useMemo, 
 
 import { demoConfig } from '@/config/demo';
 import { defaultNotificationPreferences } from '@/data/profile';
+import { authService, SignInError, SignInResult } from '@/services/auth-service';
 import { mockAuthService } from '@/services/mock-auth-service';
 import { AppLanguage, MockSession, NotificationPreferenceKey, NotificationPreferences, SignInCredentials } from '@/types/profile';
 import { readStoredValue, removeStoredValue, storageKeys, writeStoredValue } from '@/utils/app-storage';
@@ -26,8 +27,14 @@ interface ProfileContextValue extends ProfileState {
   togglePreference: (key: NotificationPreferenceKey) => void;
   setLanguage: (language: AppLanguage) => void;
   resetSettings: () => void;
-  signIn: (credentials: SignInCredentials) => Promise<MockSession | null>;
+  /** Demo account ID or (live) staff email, with a password. */
+  signIn: (credentials: SignInCredentials) => Promise<SignInResult>;
+  /** Live: sends a sign-in code to a registered parent phone number. */
+  requestPhoneCode: (phone: string) => Promise<{ readonly ok: true } | { readonly error: SignInError }>;
+  /** Live: signs in with the code sent to the phone. */
+  verifyPhoneCode: (phone: string, code: string) => Promise<SignInResult>;
   logout: () => Promise<void>;
+  readonly authMode: 'demo' | 'live';
   readonly isAuthenticated: boolean;
 }
 
@@ -59,7 +66,7 @@ function isStoredSession(value: unknown): value is StoredSession {
   if (typeof value !== 'object' || value === null || !('signedInAt' in value) || typeof value.signedInAt !== 'string') return false;
   if ('playerId' in value) return typeof value.playerId === 'string';
   const validStringIds = (ids: unknown) => ids === undefined || (Array.isArray(ids) && ids.every((id) => typeof id === 'string'));
-  return 'schemaVersion' in value && value.schemaVersion === 2 && 'userId' in value && typeof value.userId === 'string' && (!('profileId' in value) || value.profileId === undefined || typeof value.profileId === 'string') && 'role' in value && (value.role === 'player' || value.role === 'coach' || value.role === 'admin') && 'displayName' in value && typeof value.displayName === 'string' && 'academyId' in value && typeof value.academyId === 'string' && validStringIds('categoryIds' in value ? value.categoryIds : undefined) && validStringIds('assignedSquadIds' in value ? value.assignedSquadIds : undefined);
+  return 'schemaVersion' in value && value.schemaVersion === 2 && 'userId' in value && typeof value.userId === 'string' && (!('profileId' in value) || value.profileId === undefined || typeof value.profileId === 'string') && (!('authUserId' in value) || value.authUserId === undefined || typeof value.authUserId === 'string') && 'role' in value && (value.role === 'player' || value.role === 'coach' || value.role === 'admin') && 'displayName' in value && typeof value.displayName === 'string' && 'academyId' in value && typeof value.academyId === 'string' && validStringIds('categoryIds' in value ? value.categoryIds : undefined) && validStringIds('assignedSquadIds' in value ? value.assignedSquadIds : undefined);
 }
 
 function migrateSession(session: StoredSession | null): MockSession | null {
@@ -71,6 +78,31 @@ function migrateSession(session: StoredSession | null): MockSession | null {
 function isPreferences(value: unknown): value is NotificationPreferences { return typeof value === 'object' && value !== null && ['trainingUpdates', 'progressFeedback', 'feeReminders', 'learningRecommendations', 'academyAnnouncements'].every((key) => key in value && typeof value[key as keyof typeof value] === 'boolean'); }
 function isLanguage(value: unknown): value is AppLanguage { return value === 'en'; }
 
+/**
+ * Live mode restore. The cached app session is used straight away when it belongs to the auth
+ * user still signed in on this device, so the app opens offline; it is then refreshed from the
+ * backend. Without a cached copy the session is rebuilt, which needs a connection.
+ */
+async function restoreLiveSession(cached: MockSession | null): Promise<MockSession | null> {
+  const authUserId = await authService.currentAuthUserId();
+  if (!authUserId) {
+    if (cached) await removeStoredValue(storageKeys.authSession);
+    return null;
+  }
+  if (cached?.authUserId === authUserId) {
+    void authService.rebuildSession().then((result) => {
+      if ('session' in result) void writeStoredValue(storageKeys.authSession, result.session);
+    });
+    return cached;
+  }
+  const result = await authService.rebuildSession();
+  if ('session' in result) {
+    await writeStoredValue(storageKeys.authSession, result.session);
+    return result.session;
+  }
+  return null;
+}
+
 export function ProfileProvider({ children }: { children: ReactNode }) {
   const [state, dispatch] = useReducer(profileReducer, initialState);
   useEffect(() => {
@@ -81,10 +113,20 @@ export function ProfileProvider({ children }: { children: ReactNode }) {
     ]).then(([session, preferences, language]) => {
       dispatch({ type: 'restore-settings', preferences: preferences ?? defaultNotificationPreferences, language: language ?? 'en' });
       const migratedSession = migrateSession(session);
-      if (migratedSession && migratedSession !== session) void writeStoredValue(storageKeys.authSession, migratedSession);
-      dispatch({ type: 'restore-session', session: migratedSession });
+      if (authService.mode === 'demo') {
+        if (migratedSession && migratedSession !== session) void writeStoredValue(storageKeys.authSession, migratedSession);
+        dispatch({ type: 'restore-session', session: migratedSession });
+        return;
+      }
+      void restoreLiveSession(migratedSession).then((restored) => dispatch({ type: 'restore-session', session: restored }));
     });
   }, []);
+
+  // Live: the backend can end a session (expired or revoked); the app then returns to Sign In.
+  useEffect(() => authService.onSignedOut(() => {
+    void removeStoredValue(storageKeys.authSession);
+    dispatch({ type: 'logout' });
+  }), []);
   const togglePreference = useCallback((key: NotificationPreferenceKey) => {
     const next = { ...state.preferences, [key]: !state.preferences[key] };
     dispatch({ type: 'toggle-preference', key });
@@ -96,16 +138,23 @@ export function ProfileProvider({ children }: { children: ReactNode }) {
     void writeStoredValue(storageKeys.notificationSettings, defaultNotificationPreferences);
     void writeStoredValue(storageKeys.language, 'en');
   }, []);
-  const signIn = useCallback(async (credentials: SignInCredentials) => {
-    const session = await mockAuthService.signIn(credentials);
-    if (!session) return null;
-    await writeStoredValue(storageKeys.authSession, session);
-    dispatch({ type: 'sign-in', session });
-    return session;
+  const completeSignIn = useCallback(async (result: SignInResult) => {
+    if ('session' in result) {
+      await writeStoredValue(storageKeys.authSession, result.session);
+      dispatch({ type: 'sign-in', session: result.session });
+    }
+    return result;
   }, []);
-  const logout = useCallback(async () => { await removeStoredValue(storageKeys.authSession); dispatch({ type: 'logout' }); }, []);
+  const signIn = useCallback(async (credentials: SignInCredentials) => completeSignIn(await authService.signInWithPassword(credentials)), [completeSignIn]);
+  const requestPhoneCode = useCallback((phone: string) => authService.requestPhoneCode(phone), []);
+  const verifyPhoneCode = useCallback(async (phone: string, code: string) => completeSignIn(await authService.verifyPhoneCode(phone, code)), [completeSignIn]);
+  const logout = useCallback(async () => {
+    await authService.signOut();
+    await removeStoredValue(storageKeys.authSession);
+    dispatch({ type: 'logout' });
+  }, []);
   const isAuthenticated = state.session !== null;
-  const value = useMemo(() => ({ ...state, isAuthenticated, togglePreference, setLanguage, resetSettings, signIn, logout }), [isAuthenticated, logout, resetSettings, setLanguage, signIn, state, togglePreference]);
+  const value = useMemo(() => ({ ...state, isAuthenticated, togglePreference, setLanguage, resetSettings, signIn, requestPhoneCode, verifyPhoneCode, logout, authMode: authService.mode }), [isAuthenticated, logout, requestPhoneCode, verifyPhoneCode, resetSettings, setLanguage, signIn, state, togglePreference]);
   return <ProfileContext.Provider value={value}>{children}</ProfileContext.Provider>;
 }
 

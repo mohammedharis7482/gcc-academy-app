@@ -44,6 +44,13 @@ eas build --profile preview --platform android
 
 See [Android preview build notes](docs/android-preview-build.md) for the release checklist.
 
+## Demo and live builds
+
+Builds run in `demo` mode by default: local data, demo sign-in, no network. To sign in against
+the local Supabase backend instead, copy `.env.example` to `.env.local`, set
+`EXPO_PUBLIC_DATA_MODE=live` and the publishable key, start the backend
+(`supabase/README.md`), and start Expo with `--clear`.
+
 ## Demo accounts
 
 | Role | Account ID | Password |

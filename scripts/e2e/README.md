@@ -36,6 +36,21 @@ node scripts/e2e/smoke-reset.mjs
 | `smoke-seed` | named demo stories agree with the derived records; concessions never touch collected money |
 | `smoke-clock` | new records carry the demo date |
 | `smoke-reset` | Reset Demo Data restores every module in storage and memory |
+| `smoke-live-auth` | Live build: staff email sign-in, parent phone code, reload, logout, unregistered numbers refused |
 
-These are a stopgap until the test runner planned for Phase 3, and Maestro device tests in
+## Live mode
+
+`smoke-live-auth.mjs` signs in for real against the local Supabase backend
+(`supabase/README.md`). Build in live mode with the cache cleared, then run it:
+
+```sh
+EXPO_PUBLIC_DATA_MODE=live EXPO_PUBLIC_SUPABASE_URL=http://127.0.0.1:54321 \
+EXPO_PUBLIC_SUPABASE_KEY=<publishable key from npx supabase@3.8.0 status> \
+npx expo export --platform web --clear
+node scripts/e2e/smoke-live-auth.mjs
+```
+
+Rebuild with `npx expo export --platform web --clear` before running the demo checks again.
+
+Unit tests for the data logic run with `npm test` (`__tests__/`). These browser checks remain until and Maestro device tests in
 Phase 8 (see docs/ROADMAP.md).

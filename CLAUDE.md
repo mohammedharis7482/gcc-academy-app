@@ -16,13 +16,15 @@ Three roles share one app:
 | Coach | Manage training and assigned players | Assigned squads |
 | Admin | Manage the academy | Academy-wide |
 
-**Current state:** the app runs on typed local data saved to AsyncStorage. The
-Supabase backend exists in `supabase/` (Phase 2: schema, access rules, tests) but
-the app is not connected to it yet; that is Phase 3.
+**Current state:** two data modes, fixed at build time (`config/backend.ts`):
 
-Do not add an API client, `fetch`, or any network call to the app until Phase 3 is
-explicitly approved. Backend changes go in new migrations under `supabase/`, with
-tests (`supabase/README.md`).
+- `demo` (default): typed local data saved to AsyncStorage, demo sign-in, no network calls
+- `live`: real sign-in through Supabase (`services/auth-service.ts`, `services/supabase.ts`).
+  Screens still read the demo academy data, matched to the account by its player or staff
+  code; moving each module to live data is Phase 4
+
+The backend is in `supabase/` (Phase 2). Network calls go only through the Supabase client in
+`services/`; screens and components never call it directly.
 
 ---
 
@@ -46,8 +48,9 @@ Pinned to **Expo SDK 54**. Do not upgrade the SDK or any major dependency.
 
 - Expo SDK 54, Expo Router 6, React Native 0.81, React 19, TypeScript 5.9
 - New Architecture enabled; typed routes and React Compiler are on
-- No state library, no HTTP client, no UI kit — React Context and the local
-  component library only
+- No state library, no UI kit — React Context and the local component library only
+- Backend access only through `@supabase/supabase-js` (approved for Phase 3); OTA updates
+  through `expo-updates`; unit tests with `jest-expo`
 
 Never add a dependency. If a task seems to need one, stop and ask.
 
@@ -97,8 +100,10 @@ screen; short native-feeling transitions.
 `ProfileProvider` (`contexts/profile-context.tsx`) is the **single** session source
 for all three roles. Never create a second auth context.
 
-- `UserRole = 'player' | 'coach' | 'admin'` in `types/profile.ts`
-- Accounts live in `services/mock-auth-service.ts`
+- `UserRole = 'player' | 'coach' | 'admin'` in `types/profile.ts` (a live `parent` account is
+  the `player` role in the app)
+- Sign-in goes through `services/auth-service.ts`: demo accounts in
+  `services/mock-auth-service.ts`; live staff use email and password, parents a phone code
 - Session restore completes before routes render
 - Stored sessions are validated by `isStoredSession`; **add any new role there too**,
   or restored sessions are silently discarded on relaunch
@@ -225,6 +230,7 @@ Validation, every time:
 npx tsc --noEmit
 npm run lint
 npx expo export --platform web
+npm test
 ```
 
 For any change to a cross-module chain, also run the end-to-end checks in
@@ -267,6 +273,11 @@ Tags: `pre-admin-frontend`, `v1.0.0-client-review`, `v1.0.1-client-review`,
 Expo Go from the Play Store tracks the newest SDK and will refuse an SDK 54
 project. Use the web build (`npx expo start`, press `w`), an SDK 54 build of Expo
 Go, or an EAS development build.
+
+Switching a web or native build between `demo` and `live` needs `--clear` (for example
+`npx expo export --platform web --clear`): Metro caches the inlined `EXPO_PUBLIC_*` values,
+and a stale cache silently builds the previous mode. Copy `.env.example` to `.env.local` for
+local live mode.
 
 Development mode is much slower than production — never judge performance from
 `expo start` alone.

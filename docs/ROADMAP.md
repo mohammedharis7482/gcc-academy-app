@@ -244,7 +244,7 @@ About **14–18 weeks** in total, depending on client response times and whether
 | 0 Stabilise | Code complete and verified on the web build (`scripts/e2e/`). Android device check and `v1.3.0-foundation` tag pending |
 | 1 Specification | Drafted: `DATA_MODEL.md`, `PERMISSIONS.md`, `API_CONTRACT.md`, `PHASE_1_DECISIONS.md`. Awaiting client sign-off |
 | 2 Backend foundation | Built and tested locally (`supabase/`): schema, access rules, views, write functions, audit log, seed, 36 passing database tests, generated types. Hosted project not created yet |
-| 3 Connect the app | Not started |
+| 3 Connect the app | Done locally: demo/live build switch, real sign-in (staff email + password, parent phone code), session restore and logout through Supabase, `expo-updates` and EAS channels, `jest-expo` unit tests. Verified on web against the local backend; device check pending with Phase 0's |
 | 4 Live modules | Not started |
 | 5 Media and notifications | Not started |
 | 6 Payments | Not started |

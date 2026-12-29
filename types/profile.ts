@@ -60,11 +60,14 @@ export type AppLanguage = 'en';
 
 export type UserRole = 'player' | 'coach' | 'admin';
 
+/** The signed-in account as the app uses it. Built by the demo sign-in or, in live mode, from Supabase. */
 export interface MockSession {
   readonly schemaVersion: 2;
   readonly userId: string;
   /** The academy record this account belongs to: a player ID (`player-…`) or coach ID (`coach-…`). */
   readonly profileId?: string;
+  /** Live mode: the Supabase Auth user behind this session. */
+  readonly authUserId?: string;
   readonly role: UserRole;
   readonly displayName: string;
   readonly academyId: string;

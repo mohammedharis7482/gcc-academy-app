@@ -9,6 +9,12 @@
     "scheme": "gccacademyapp",
     "userInterfaceStyle": "light",
     "newArchEnabled": true,
+    "runtimeVersion": { "policy": "appVersion" },
+    "updates": {
+      "url": "https://u.expo.dev/74eda49e-15b9-4a94-a450-03bc88c3b593",
+      "checkAutomatically": "ON_LOAD",
+      "fallbackToCacheTimeout": 0
+    },
 
     "ios": {
       "bundleIdentifier": "com.mhdharis.gccacademyapp",
