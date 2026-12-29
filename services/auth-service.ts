@@ -41,12 +41,6 @@ export function isEmail(input: string) {
 
 const roleForApp: Readonly<Record<string, UserRole>> = { owner: 'admin', admin: 'admin', coach: 'coach', parent: 'player' };
 
-/**
- * Phase 3 bridge: screens still read the demo academy data, so the live account is matched to
- * its demo record through the shared player and staff codes. Removed in Phase 4, when screens
- * read live data by database ID.
- */
-const demoProfileByCode: Readonly<Record<string, string>> = { 'GCC-U13-024': 'player-ayaan', 'GCC-COACH-001': 'coach-sandeep', 'GCC-COACH-003': 'coach-ramshad' };
 
 function toError(error: unknown): SignInError {
   const status = typeof error === 'object' && error !== null && 'status' in error ? Number((error as { status: unknown }).status) : 0;
@@ -68,14 +62,20 @@ async function buildLiveSession(): Promise<SignInResult> {
 
   if (role === 'player') {
     // A parent signs in for their children; the first child opens by default (decision D3).
-    const { data: children, error: childError } = await supabase.from('players').select('player_code, squads(code)').order('player_code').limit(1);
+    const { data: children, error: childError } = await supabase.from('players').select('id, player_code, squad_id').order('player_code').limit(1);
     if (childError) return { error: 'network' };
     const child = children?.[0];
     if (!child) return { error: 'no-profile' };
-    return { session: { ...base, userId: child.player_code, profileId: demoProfileByCode[child.player_code] ?? child.player_code, categoryIds: child.squads ? [child.squads.code] : [] } };
+    return { session: { ...base, userId: child.player_code, profileId: child.id, categoryIds: [child.squad_id] } };
   }
-  const code = profile.staff_code ?? authUserId;
-  return { session: { ...base, userId: code, profileId: demoProfileByCode[code] ?? code } };
+  if (role === 'coach') {
+    // The coach record behind this login; coaches can read their own row.
+    const { data: coach, error: coachError } = await supabase.from('coaches').select('id').eq('profile_id', authUserId).maybeSingle();
+    if (coachError) return { error: 'network' };
+    if (!coach) return { error: 'no-profile' };
+    return { session: { ...base, userId: profile.staff_code ?? authUserId, profileId: coach.id } };
+  }
+  return { session: { ...base, userId: profile.staff_code ?? authUserId, profileId: authUserId } };
 }
 
 const liveAuthService: AuthService = {

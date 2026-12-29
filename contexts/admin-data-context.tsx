@@ -1,21 +1,26 @@
 import { createContext, ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 
 import { adminDemoConfig } from '@/config/admin';
+import { backendConfig } from '@/config/backend';
 import { useProfile } from '@/contexts/profile-context';
 import { academyRecordUpdatePrefix, useUpdates } from '@/contexts/updates-context';
 import { buildAdminOverview, buildCoachSalaries, buildCollectionSummary, buildExpenseBreakdown, buildMoneySummary, buildSquadReports, seedAdminDirectory } from '@/data/admin';
 import { adminAnnouncementUpdates, adminService, emptyAdminOperations } from '@/services/admin-service';
+import { emptyDirectory, liveAcademyWrites, liveErrorMessage, LiveRecords, loadLiveRecords } from '@/services/live-academy-records';
 import { buildPlayerProfile, feeUpdates } from '@/services/player-profile-service';
 import { AdminActivityEntry, AdminAnnouncementInput, AdminAnnouncementRecord, AdminApprovalItem, AdminCoach, AdminCoachInput, AdminDirectory, AdminEnrolmentInput, AdminExpense, AdminExpenseInput, AdminFeeRecord, AdminIncome, AdminIncomeInput, AdminMember, AdminMemberEditInput, AdminOperationsPayload, AdminPaymentInput, AdminSalaryPaymentInput, AdminSquad, AdminSquadOverride, ApprovalState } from '@/types/admin';
 import { PlayerProfile } from '@/types/profile';
+import { ageFromDateOfBirth } from '@/utils/date-of-birth';
 import { formatCurrency } from '@/utils/format';
+import { billingCalendar } from '@/config/billing';
 
 type AdminDataStatus = 'loading' | 'ready' | 'error';
+const isLive = backendConfig.isLive;
 interface SaveResult<T> { readonly value?: T; readonly error?: string }
 
-const currentPeriod = adminDemoConfig.billing.currentPeriod;
+const currentPeriod = billingCalendar.currentPeriod;
 /** Records are stamped with the scripted demo date, not the device clock. */
-function todayLabel() { return adminDemoConfig.recordDateLabel; }
+function todayLabel() { return billingCalendar.todayLabel; }
 
 interface AdminDataContextValue {
   readonly status: AdminDataStatus;
@@ -76,7 +81,9 @@ const AdminDataContext = createContext<AdminDataContextValue | undefined>(undefi
 export function AdminDataProvider({ children }: { readonly children: ReactNode }) {
   const { syncAcademyRecordUpdates } = useUpdates();
   const { session } = useProfile();
-  const [directory, setDirectory] = useState<AdminDirectory>(seedAdminDirectory);
+  // Live builds start empty and load the signed-in user's records; demo builds start from the seed.
+  const [directory, setDirectory] = useState<AdminDirectory>(isLive ? emptyDirectory : seedAdminDirectory);
+  const [liveAnnouncements, setLiveAnnouncements] = useState<readonly AdminAnnouncementRecord[]>([]);
   const [operations, setOperations] = useState<AdminOperationsPayload>(emptyAdminOperations);
   const operationsRef = useRef(operations);
   const savingRef = useRef(false);
@@ -89,8 +96,17 @@ export function AdminDataProvider({ children }: { readonly children: ReactNode }
   /** Saves are refused until stored records have loaded, so a fast tap cannot overwrite them with an empty payload. */
   const loadedRef = useRef(false);
 
+  // Live: who is signed in decides what the backend returns, so records reload when the account changes.
+  const liveAccount = isLive ? session?.authUserId ?? null : null;
+  const applyLive = useCallback((records: LiveRecords) => { setDirectory(records.directory); setLiveAnnouncements(records.announcements); }, []);
+
   const load = useCallback(async () => {
     setStatus('loading');
+    if (isLive) {
+      if (!liveAccount) { applyLive({ directory: emptyDirectory, announcements: [] }); loadedRef.current = false; setStatus('ready'); return; }
+      try { applyLive(await loadLiveRecords()); loadedRef.current = true; setStatus('ready'); } catch { setStatus('error'); }
+      return;
+    }
     try {
       const [loadedDirectory, loadedOperations] = await Promise.all([adminService.loadDirectory(), adminService.loadOperations()]);
       setDirectory(loadedDirectory);
@@ -102,8 +118,26 @@ export function AdminDataProvider({ children }: { readonly children: ReactNode }
     } catch {
       setStatus('error');
     }
-  }, []);
+  }, [applyLive, liveAccount]);
   useEffect(() => { void load(); }, [load]);
+
+  /** Live writes: call the backend, then reload so every screen shows what the backend now holds. */
+  const liveWrite = useCallback(async <T,>(run: () => Promise<void>, pick: (records: LiveRecords) => T | undefined, failure: string): Promise<SaveResult<T>> => {
+    if (savingRef.current) return { error: 'A change is already being saved.' };
+    if (!loadedRef.current) return { error: 'Academy records are still loading. Try again in a moment.' };
+    savingRef.current = true; setIsSaving(true);
+    try {
+      await run();
+      const records = await loadLiveRecords();
+      applyLive(records);
+      const value = pick(records);
+      return value ? { value } : { error: failure };
+    } catch (error) {
+      return { error: liveErrorMessage(error, failure) };
+    } finally {
+      savingRef.current = false; setIsSaving(false);
+    }
+  }, [applyLive]);
 
   const persist = useCallback(async (next: AdminOperationsPayload) => {
     if (savingRef.current || !loadedRef.current) return false;
@@ -170,7 +204,8 @@ export function AdminDataProvider({ children }: { readonly children: ReactNode }
     if (override) {
       const squad = squads.find((item) => item.id === override.squadId);
       next = {
-        ...next, name: override.name, age: override.age, position: override.position,
+        ...next, name: override.name, position: override.position,
+        ...(override.dateOfBirth ? { dateOfBirth: override.dateOfBirth, age: ageFromDateOfBirth(override.dateOfBirth) } : override.age ? { age: override.age } : {}),
         plan: override.plan, enrolment: override.enrolment, guardian: override.guardian,
         ...(squad ? { squadId: squad.id, squadName: squad.name, category: squad.ageCategory, monthlyFee: squad.monthlyFee } : {}),
       };
@@ -181,7 +216,7 @@ export function AdminDataProvider({ children }: { readonly children: ReactNode }
 
   const approvals = useMemo(() => directory.approvals.map<AdminApprovalItem>((approval) => {
     const decision = operations.decisions.find((item) => item.approvalId === approval.id);
-    return { ...approval, state: decision?.state ?? 'pending', decidedOn: decision?.decidedOn };
+    return { ...approval, state: decision?.state ?? approval.state ?? 'pending', decidedOn: decision?.decidedOn ?? approval.decidedOn };
   }), [directory.approvals, operations.decisions]);
 
   const activity = useMemo(() => {
@@ -200,7 +235,7 @@ export function AdminDataProvider({ children }: { readonly children: ReactNode }
     return [...generated, ...directory.activity];
   }, [directory.activity, directory.approvals, members, operations, squads]);
 
-  const announcements = operations.announcements;
+  const announcements = isLive ? liveAnnouncements : operations.announcements;
 
 
   const overview = useMemo(() => buildAdminOverview(members, coaches, squads, approvals.filter((approval) => approval.state === 'pending').length), [approvals, coaches, members, squads]);
@@ -238,23 +273,26 @@ export function AdminDataProvider({ children }: { readonly children: ReactNode }
     if (!record) return { error: 'This fee record is no longer available.' };
     if (record.status === 'paid') return { error: 'This fee has already been collected.' };
     const recordedOn = todayLabel();
+    if (isLive) return liveWrite(() => liveAcademyWrites.recordPayment(record.id, input.method, input.reference.trim()), (records) => records.directory.feeRecords.find((item) => item.id === record.id), 'The payment could not be recorded.');
     const next: AdminOperationsPayload = { ...operationsRef.current, payments: [{ feeId: record.id, memberId: record.memberId, amount: record.amount, method: input.method, reference: input.reference.trim() || `GCCP-${Date.now().toString().slice(-6)}`, recordedOn, recordedBy: adminDemoConfig.admin.name }, ...operationsRef.current.payments] };
     return await persist(next) ? { value: { ...record, status: 'paid', paidOn: recordedOn, method: input.method, reference: input.reference } } : { error: 'The payment could not be saved on this device.' };
-  }, [feeRecords, persist]);
+  }, [feeRecords, liveWrite, persist]);
 
   const decideApproval = useCallback(async (approvalId: string, state: Exclude<ApprovalState, 'pending'>): Promise<SaveResult<AdminApprovalItem>> => {
     const approval = approvals.find((item) => item.id === approvalId);
     if (!approval) return { error: 'This request is no longer available.' };
     if (approval.state !== 'pending') return { error: 'This request has already been reviewed.' };
     const decidedOn = todayLabel();
+    if (isLive) return liveWrite(() => liveAcademyWrites.decideApproval(approvalId, state), (records) => { const item = records.directory.approvals.find((entry) => entry.id === approvalId); return item ? { ...item, state: item.state ?? state } : undefined; }, 'The decision could not be saved.');
     const next: AdminOperationsPayload = { ...operationsRef.current, decisions: [{ approvalId, state, decidedOn, decidedBy: adminDemoConfig.admin.name }, ...operationsRef.current.decisions] };
     return await persist(next) ? { value: { ...approval, state, decidedOn } } : { error: 'The decision could not be saved on this device.' };
-  }, [approvals, persist]);
+  }, [approvals, liveWrite, persist]);
 
   const enrolMember = useCallback(async (input: AdminEnrolmentInput): Promise<SaveResult<AdminMember>> => {
     const squad = squads.find((item) => item.id === input.squadId);
     if (!squad) return { error: 'Select a squad for this member.' };
     if (getSquadMembers(squad.id).filter((member) => member.enrolment !== 'left').length >= squad.capacity) return { error: `${squad.name} has reached its capacity of ${squad.capacity} players.` };
+    if (isLive) { let newId = ''; return liveWrite(async () => { newId = await liveAcademyWrites.enrolMember(input); }, (records) => records.directory.members.find((member) => member.id === newId), 'The enrolment could not be saved.'); }
     const usedJerseys = new Set(getSquadMembers(squad.id).map((member) => member.jerseyNumber));
     let jerseyNumber = 1;
     while (usedJerseys.has(jerseyNumber)) jerseyNumber += 1;
@@ -267,14 +305,15 @@ export function AdminDataProvider({ children }: { readonly children: ReactNode }
       squadId: squad.id,
       squadName: squad.name,
       jerseyNumber,
-      age: input.age,
+      dateOfBirth: input.dateOfBirth,
+      age: ageFromDateOfBirth(input.dateOfBirth),
       position: input.position,
       enrolment: input.enrolment,
       enrolledOn: todayLabel(),
       plan: input.plan,
       monthlyFee: input.monthlyFee,
       feeStatus: 'pending',
-      feeDueDate: adminDemoConfig.billing.dueDate,
+      feeDueDate: billingCalendar.dueDate,
       outstandingAmount: input.monthlyFee,
       attendancePercent: 0,
       coachName: coaches.find((coach) => coach.id === squad.headCoachId)?.name ?? 'Unassigned',
@@ -283,28 +322,31 @@ export function AdminDataProvider({ children }: { readonly children: ReactNode }
     };
     const next: AdminOperationsPayload = { ...operationsRef.current, enrolments: [value, ...operationsRef.current.enrolments] };
     return await persist(next) ? { value } : { error: 'The enrolment could not be saved on this device.' };
-  }, [coaches, getSquadMembers, persist, squads]);
+  }, [coaches, getSquadMembers, liveWrite, persist, squads]);
 
   const addCoach = useCallback(async (input: AdminCoachInput): Promise<SaveResult<AdminCoach>> => {
     if (!input.squadIds.length) return { error: 'Assign at least one squad to this coach.' };
+    if (isLive) { let newId = ''; return liveWrite(async () => { newId = await liveAcademyWrites.addCoach(directory.profile.id, input); }, (records) => records.directory.coaches.find((coach) => coach.id === newId), 'The coach record could not be saved.'); }
     const value: AdminCoach = { ...input, id: `admin-coach-${Date.now()}`, name: input.name.trim(), joinedOn: todayLabel(), sessionsThisMonth: 0, source: 'admin-created' };
     const next: AdminOperationsPayload = { ...operationsRef.current, coaches: [value, ...operationsRef.current.coaches] };
     return await persist(next) ? { value } : { error: 'The coach record could not be saved on this device.' };
-  }, [persist]);
+  }, [directory.profile.id, liveWrite, persist]);
 
   const postAnnouncement = useCallback(async (input: AdminAnnouncementInput): Promise<SaveResult<AdminAnnouncementRecord>> => {
+    if (isLive) return liveWrite(() => liveAcademyWrites.postAnnouncement(directory.profile.id, input), (records) => records.announcements[0], 'The announcement could not be saved.');
     const value: AdminAnnouncementRecord = { ...input, id: `admin-announcement-${Date.now()}`, publishedBy: adminDemoConfig.admin.name, publishedAt: todayLabel() };
     const next: AdminOperationsPayload = { ...operationsRef.current, announcements: [value, ...operationsRef.current.announcements] };
     return await persist(next) ? { value } : { error: 'The announcement could not be saved on this device.' };
-  }, [persist]);
+  }, [directory.profile.id, liveWrite, persist]);
 
   const updateSquad = useCallback(async (override: AdminSquadOverride): Promise<SaveResult<AdminSquad>> => {
     const squad = squads.find((item) => item.id === override.squadId);
     if (!squad) return { error: 'This squad is no longer available.' };
+    if (isLive) return liveWrite(() => liveAcademyWrites.updateSquad(override), (records) => records.directory.squads.find((item) => item.id === override.squadId), 'The squad could not be saved.');
     const next: AdminOperationsPayload = { ...operationsRef.current, squadOverrides: [override, ...operationsRef.current.squadOverrides.filter((item) => item.squadId !== override.squadId)] };
     const value: AdminSquad = { ...squad, headCoachId: override.headCoachId ?? squad.headCoachId, batch: override.batch ?? squad.batch, ground: override.ground ?? squad.ground, monthlyFee: override.monthlyFee ?? squad.monthlyFee, status: override.status ?? squad.status };
     return await persist(next) ? { value } : { error: 'The squad could not be saved on this device.' };
-  }, [persist, squads]);
+  }, [liveWrite, persist, squads]);
 
   const updateMember = useCallback(async (input: AdminMemberEditInput): Promise<SaveResult<AdminMember>> => {
     const member = members.find((item) => item.id === input.memberId);
@@ -315,37 +357,40 @@ export function AdminDataProvider({ children }: { readonly children: ReactNode }
       const occupied = getSquadMembers(squad.id).filter((item) => item.enrolment !== 'left' && item.id !== member.id).length;
       if (occupied >= squad.capacity) return { error: `${squad.name} has reached its capacity of ${squad.capacity} players.` };
     }
+    if (isLive) return liveWrite(() => liveAcademyWrites.updateMember(input), (records) => records.directory.members.find((item) => item.id === input.memberId), 'The member could not be saved.');
     const value: AdminMember = {
-      ...member, name: input.name.trim(), age: input.age, position: input.position, plan: input.plan,
+      ...member, name: input.name.trim(), dateOfBirth: input.dateOfBirth, age: ageFromDateOfBirth(input.dateOfBirth), position: input.position, plan: input.plan,
       enrolment: input.enrolment, guardian: input.guardian,
       squadId: squad.id, squadName: squad.name, category: squad.ageCategory, monthlyFee: squad.monthlyFee,
     };
     const override = { ...input, name: input.name.trim(), updatedOn: todayLabel(), updatedBy: adminDemoConfig.admin.name };
     const next: AdminOperationsPayload = { ...operationsRef.current, memberOverrides: [override, ...operationsRef.current.memberOverrides.filter((item) => item.memberId !== input.memberId)] };
     return await persist(next) ? { value } : { error: 'The member could not be saved on this device.' };
-  }, [getSquadMembers, members, persist, squads]);
+  }, [getSquadMembers, liveWrite, members, persist, squads]);
 
   const recordExpense = useCallback(async (input: AdminExpenseInput): Promise<SaveResult<AdminExpense>> => {
     if (!(input.amount > 0)) return { error: 'Enter an amount greater than zero.' };
     if (!input.paidTo.trim()) return { error: 'Enter who this was paid to.' };
+    if (isLive) return liveWrite(() => liveAcademyWrites.recordExpense(directory.profile.id, input), (records) => records.directory.expenses.find((item) => item.paidTo === input.paidTo.trim() && item.amount === input.amount), 'The expense could not be saved.');
     const value: AdminExpense = {
       id: `admin-expense-${Date.now()}`, category: input.category, amount: input.amount, date: todayLabel(), period: currentPeriod,
       paidTo: input.paidTo.trim(), method: input.method, note: input.note.trim(), recordedBy: adminDemoConfig.admin.name, source: 'admin-created',
     };
     const next: AdminOperationsPayload = { ...operationsRef.current, expenses: [value, ...operationsRef.current.expenses] };
     return await persist(next) ? { value } : { error: 'The expense could not be saved on this device.' };
-  }, [persist]);
+  }, [directory.profile.id, liveWrite, persist]);
 
   const recordIncome = useCallback(async (input: AdminIncomeInput): Promise<SaveResult<AdminIncome>> => {
     if (!(input.amount > 0)) return { error: 'Enter an amount greater than zero.' };
     if (!input.receivedFrom.trim()) return { error: 'Enter who this was received from.' };
+    if (isLive) return liveWrite(() => liveAcademyWrites.recordIncome(directory.profile.id, input), (records) => records.directory.incomes.find((item) => item.receivedFrom === input.receivedFrom.trim() && item.amount === input.amount), 'The income could not be saved.');
     const value: AdminIncome = {
       id: `admin-income-${Date.now()}`, category: input.category, amount: input.amount, date: todayLabel(), period: currentPeriod,
       receivedFrom: input.receivedFrom.trim(), method: input.method, note: input.note.trim(), recordedBy: adminDemoConfig.admin.name, source: 'admin-created',
     };
     const next: AdminOperationsPayload = { ...operationsRef.current, incomes: [value, ...operationsRef.current.incomes] };
     return await persist(next) ? { value } : { error: 'The income could not be saved on this device.' };
-  }, [persist]);
+  }, [directory.profile.id, liveWrite, persist]);
 
   /**
    * One action, both records: paying a coach salary writes a single Coach Salary
@@ -357,6 +402,7 @@ export function AdminDataProvider({ children }: { readonly children: ReactNode }
     if (!coach) return { error: 'This coach is no longer available.' };
     const alreadyPaid = expenses.some((expense) => expense.category === 'Coach Salary' && expense.coachId === coach.id && expense.period === input.period);
     if (alreadyPaid) return { error: `${coach.name}'s ${input.period} salary has already been paid.` };
+    if (isLive) return liveWrite(() => liveAcademyWrites.payCoachSalary(directory.profile.id, coach, input), (records) => records.directory.expenses.find((item) => item.category === 'Coach Salary' && item.coachId === coach.id && item.period === input.period), 'The salary payment could not be saved.');
     const value: AdminExpense = {
       id: `admin-expense-salary-${coach.id}-${Date.now()}`, category: 'Coach Salary', amount: coach.monthlySalary, date: todayLabel(), period: input.period,
       paidTo: `Coach ${coach.name}`, method: input.method, note: input.note.trim() || `${input.period} salary`, recordedBy: adminDemoConfig.admin.name,
@@ -364,9 +410,10 @@ export function AdminDataProvider({ children }: { readonly children: ReactNode }
     };
     const next: AdminOperationsPayload = { ...operationsRef.current, expenses: [value, ...operationsRef.current.expenses] };
     return await persist(next) ? { value } : { error: 'The salary payment could not be saved on this device.' };
-  }, [coaches, expenses, persist]);
+  }, [coaches, directory.profile.id, expenses, liveWrite, persist]);
 
   const resetAdminData = useCallback(async () => {
+    if (isLive) return;
     await adminService.clearOperations();
     setOperations(emptyAdminOperations);
     operationsRef.current = emptyAdminOperations;

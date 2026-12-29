@@ -11,7 +11,7 @@ import { AppScreen } from '@/components/common/app-screen';
 import { ProfileSection, SubpageHeader } from '@/components/profile/profile-shared';
 import { ContentState } from '@/components/states/content-state';
 import { InlineInfoBanner } from '@/components/states/inline-info-banner';
-import { AdminBillingPeriod, adminDemoConfig } from '@/config/admin';
+import { AdminBillingPeriod } from '@/config/admin';
 import { useAdminData } from '@/contexts/admin-data-context';
 import { adminPeriodOptions } from '@/utils/admin-display';
 import { searchAdminExpenses } from '@/data/admin';
@@ -20,6 +20,7 @@ import { spacing } from '@/design/tokens';
 import { ExpenseCategory } from '@/types/admin';
 import { formatCurrency } from '@/utils/format';
 import { useSingleNavigation } from '@/hooks/use-single-navigation';
+import { billingCalendar } from '@/config/billing';
 
 type CategoryFilter = 'all' | ExpenseCategory;
 const categories: readonly ExpenseCategory[] = ['Coach Salary', 'Ground Rent', 'Equipment', 'Transportation', 'Tournament', 'Events', 'Marketing', 'Maintenance', 'Office', 'Other'];
@@ -30,7 +31,7 @@ export default function AdminMoneyOutScreen() {
   const router = useRouter();
   const admin = useAdminData();
   const navigateOnce = useSingleNavigation();
-  const [period, setPeriod] = useState<AdminBillingPeriod>(adminDemoConfig.billing.currentPeriod);
+  const [period, setPeriod] = useState<AdminBillingPeriod>(billingCalendar.currentPeriod);
   const [category, setCategory] = useState<CategoryFilter>('all');
   const [query, setQuery] = useState('');
   const [showAll, setShowAll] = useState(false);

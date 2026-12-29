@@ -37,6 +37,8 @@ node scripts/e2e/smoke-reset.mjs
 | `smoke-clock` | new records carry the demo date |
 | `smoke-reset` | Reset Demo Data restores every module in storage and memory |
 | `smoke-live-auth` | Live build: staff email sign-in, parent phone code, reload, logout, unregistered numbers refused |
+| `smoke-live-tabs` | Live build: every tab of every role renders against the backend, including before records arrive |
+| `smoke-live-admin` | Live build: each Admin action through the screens, confirmed in the database (run after `db reset`) |
 
 ## Live mode
 

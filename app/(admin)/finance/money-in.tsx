@@ -11,13 +11,14 @@ import { AppButton } from '@/components/common/app-button';
 import { AppScreen } from '@/components/common/app-screen';
 import { ProfileSection, SubpageHeader } from '@/components/profile/profile-shared';
 import { ContentState } from '@/components/states/content-state';
-import { AdminBillingPeriod, adminDemoConfig } from '@/config/admin';
+import { AdminBillingPeriod } from '@/config/admin';
 import { useAdminData } from '@/contexts/admin-data-context';
 import { adminPeriodOptions } from '@/utils/admin-display';
 import { adminLayout } from '@/design/tokens/admin';
 import { useSingleNavigation } from '@/hooks/use-single-navigation';
 import { spacing } from '@/design/tokens';
 import { formatCurrency } from '@/utils/format';
+import { billingCalendar } from '@/config/billing';
 
 type SourceFilter = 'all' | 'fees' | 'other';
 const previewCount = 8;
@@ -29,7 +30,7 @@ export default function AdminMoneyInScreen() {
   const router = useRouter();
   const admin = useAdminData();
   const navigateOnce = useSingleNavigation();
-  const [period, setPeriod] = useState<AdminBillingPeriod>(adminDemoConfig.billing.currentPeriod);
+  const [period, setPeriod] = useState<AdminBillingPeriod>(billingCalendar.currentPeriod);
   const [source, setSource] = useState<SourceFilter>('all');
   const [showAll, setShowAll] = useState(false);
   const [query, setQuery] = useState('');

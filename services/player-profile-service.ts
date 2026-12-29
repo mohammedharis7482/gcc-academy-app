@@ -1,10 +1,10 @@
-import { adminDemoConfig } from '@/config/admin';
 import { playerPhotos } from '@/data/profile';
 import { AdminCoach, AdminFeeRecord, AdminMember, AdminSquad, EnrolmentStatus } from '@/types/admin';
 import { FeeReminder } from '@/types/player';
 import { FeeRecord, MembershipStatus, PlayerProfile } from '@/types/profile';
 import { AcademyCommunicationUpdate } from '@/types/updates';
 import { formatCurrency } from '@/utils/format';
+import { billingCalendar } from '@/config/billing';
 
 /**
  * The Player/Parent view of an academy member. Everything here is read from the
@@ -28,7 +28,7 @@ export function maskPhone(phone: string): string {
 
 function yearOf(dateLabel: string): number {
   const match = dateLabel.match(/\b(19|20)\d{2}\b/);
-  return match ? Number(match[0]) : new Date(`${adminDemoConfig.billing.currentPeriod} 1`).getFullYear();
+  return match ? Number(match[0]) : new Date(`${billingCalendar.currentPeriod} 1`).getFullYear();
 }
 
 function toFeeRecord(record: AdminFeeRecord): FeeRecord {
@@ -51,8 +51,8 @@ interface ProfileSources {
 
 export function buildPlayerProfile({ member, squad, coaches, fees }: ProfileSources): PlayerProfile {
   const coachName = (id: string) => coaches.find((coach) => coach.id === id)?.name;
-  const current = fees.find((fee) => fee.period === adminDemoConfig.billing.currentPeriod);
-  const history = fees.filter((fee) => fee.period !== adminDemoConfig.billing.currentPeriod);
+  const current = fees.find((fee) => fee.period === billingCalendar.currentPeriod);
+  const history = fees.filter((fee) => fee.period !== billingCalendar.currentPeriod);
   return {
     identity: {
       name: member.name,
@@ -75,8 +75,8 @@ export function buildPlayerProfile({ member, squad, coaches, fees }: ProfileSour
       status: toMembershipStatus(member.enrolment),
       plan: member.plan,
       membershipId: member.playerId,
-      currentPeriod: adminDemoConfig.billing.currentPeriod,
-      renewalDate: adminDemoConfig.billing.renewalDate,
+      currentPeriod: billingCalendar.currentPeriod,
+      renewalDate: billingCalendar.renewalDate,
     },
     guardian: {
       name: member.guardian.name,
@@ -122,20 +122,20 @@ export function feeUpdates(profile: PlayerProfile, idPrefix: string): readonly A
       title: `${monthOf(current.period)} Academy Payment ${overdue ? 'Overdue' : 'Pending'}`,
       preview: `${formatCurrency(current.amount)} ${overdue ? 'was due' : 'is due'} by ${shortDate(current.dueDate ?? '')}.`,
       message: `The ${monthOf(current.period)} academy payment for ${name} is ${overdue ? 'overdue' : 'pending'}. Please complete it at the academy office. This is a routine reminder and does not affect current training access.`,
-      publishedAt: adminDemoConfig.recordDateLabel, relativeTime: 'Today', dateGroup: 'Today',
+      publishedAt: billingCalendar.todayLabel, relativeTime: 'Today', dateGroup: 'Today',
       senderName: 'GCC Accounts', senderRole: 'Academy Accounts', audienceLabel: name, actionType: 'fee-details', actionLabel: 'View payment details',
       metadata: { amount: formatCurrency(current.amount), dueDate: current.dueDate ?? '', audience: name }, initiallyRead: false,
     });
   }
   const paid = profile.feeHistory.find((fee) => fee.status === 'paid');
   if (paid) {
-    const isCurrent = paid.period === adminDemoConfig.billing.currentPeriod;
+    const isCurrent = paid.period === billingCalendar.currentPeriod;
     updates.push({
       id: `${idPrefix}fee-paid-${paid.id}`, category: 'General Notice', priority: 'normal',
       title: `${monthOf(paid.period)} Payment Recorded`,
       preview: `Your ${monthOf(paid.period)} academy payment has been confirmed.`,
       message: `The ${monthOf(paid.period)} academy payment of ${formatCurrency(paid.amount)} has been received and recorded${paid.receiptNumber ? ` (reference ${paid.receiptNumber})` : ''}. No further action is required.`,
-      publishedAt: paid.paidDate ?? adminDemoConfig.recordDateLabel, relativeTime: isCurrent ? 'Today' : shortDate(paid.paidDate ?? ''), dateGroup: isCurrent ? 'Today' : 'Earlier',
+      publishedAt: paid.paidDate ?? billingCalendar.todayLabel, relativeTime: isCurrent ? 'Today' : shortDate(paid.paidDate ?? ''), dateGroup: isCurrent ? 'Today' : 'Earlier',
       senderName: 'GCC Accounts', senderRole: 'Academy Accounts', audienceLabel: name, actionType: 'fee-details', actionLabel: 'View payment details',
       metadata: { amount: formatCurrency(paid.amount), date: paid.paidDate ?? '', audience: name }, initiallyRead: !isCurrent,
     });

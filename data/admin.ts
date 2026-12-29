@@ -2,6 +2,7 @@ import { adminDemoConfig } from '@/config/admin';
 import { demoConfig } from '@/config/demo';
 import { academySupportContact } from '@/config/academy';
 import { sharedAcademyData } from '@/data/academy';
+import { ageFromDateOfBirth, dateOfBirthFromLabel } from '@/utils/date-of-birth';
 import { AcademyPlayer, AgeCategory } from '@/types/academy';
 import { AdminAcademyProfile, AdminActivityEntry, AdminApproval, AdminCoach, AdminCoachSalary, AdminCollectionSummary, AdminDirectory, AdminExpense, AdminExpenseBreakdownRow, AdminFeeRecord, AdminFeeStatus, AdminIncome, AdminMember, AdminMoneySummary, AdminOverview, AdminSquad, AdminSquadReport, EnrolmentStatus, ExpenseCategory } from '@/types/admin';
 
@@ -82,7 +83,8 @@ function buildMember(player: AcademyPlayer, index: number): AdminMember {
     squadId: player.squadId,
     squadName: squad?.name ?? 'Unassigned squad',
     jerseyNumber: player.jerseyNumber,
-    age: player.age,
+    dateOfBirth: dateOfBirthFromLabel(player.dateOfBirth),
+    age: ageFromDateOfBirth(dateOfBirthFromLabel(player.dateOfBirth)),
     position: player.position,
     enrolment,
     enrolledOn: player.joiningDate,

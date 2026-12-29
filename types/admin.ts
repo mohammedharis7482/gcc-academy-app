@@ -10,7 +10,8 @@ export type ApprovalKind = 'enrolment' | 'squad-transfer' | 'fee-concession' | '
 export type ApprovalState = 'pending' | 'approved' | 'declined';
 export type AdminActivityKind = 'payment' | 'enrolment' | 'approval' | 'announcement' | 'coach' | 'squad' | 'expense' | 'income';
 export type AdminAnnouncementAudience = 'all-players' | 'selected-categories' | 'coaches';
-export type PaymentMethod = 'Cash' | 'Bank Transfer' | 'UPI';
+/** `Online` is recorded by the payment gateway (Phase 6); the office records the other three. */
+export type PaymentMethod = 'Cash' | 'Bank Transfer' | 'UPI' | 'Online';
 export type ExpenseCategory = 'Coach Salary' | 'Ground Rent' | 'Equipment' | 'Transportation' | 'Tournament' | 'Events' | 'Marketing' | 'Maintenance' | 'Office' | 'Other';
 export type IncomeCategory = 'Camp Fees' | 'Tournament Fees' | 'Sponsorship' | 'Merchandise' | 'Other';
 export type SalaryStatus = 'pending' | 'paid';
@@ -30,6 +31,9 @@ export interface AdminMember {
   readonly squadId: string;
   readonly squadName: string;
   readonly jerseyNumber: number;
+  /** ISO date, e.g. 2013-01-04. Null when the academy has not recorded it. */
+  readonly dateOfBirth: string | null;
+  /** Derived from dateOfBirth. */
   readonly age: number;
   readonly position: string;
   readonly enrolment: EnrolmentStatus;
@@ -148,9 +152,12 @@ export interface AdminApproval {
   readonly memberId?: string;
   readonly targetSquadId?: string;
   readonly amount?: number;
+  /** Live builds: the decision already recorded by the backend. Demo builds derive it from saved decisions. */
+  readonly state?: ApprovalState;
+  readonly decidedOn?: string;
 }
 
-export interface AdminApprovalItem extends AdminApproval {
+export interface AdminApprovalItem extends Omit<AdminApproval, 'state'> {
   readonly state: ApprovalState;
   readonly decidedOn?: string;
 }
@@ -221,7 +228,9 @@ export interface AdminApprovalDecision {
 export interface AdminMemberOverride {
   readonly memberId: string;
   readonly name: string;
-  readonly age: number;
+  /** ISO date. Overrides saved before dates of birth were recorded carry `age` instead. */
+  readonly dateOfBirth?: string;
+  readonly age?: number;
   readonly position: string;
   readonly plan: string;
   readonly enrolment: EnrolmentStatus;
@@ -231,7 +240,7 @@ export interface AdminMemberOverride {
   readonly updatedBy: string;
 }
 
-export type AdminMemberEditInput = Omit<AdminMemberOverride, 'updatedOn' | 'updatedBy'>;
+export type AdminMemberEditInput = Omit<AdminMemberOverride, 'updatedOn' | 'updatedBy' | 'age' | 'dateOfBirth'> & { readonly dateOfBirth: string };
 
 export interface AdminSquadOverride {
   readonly squadId: string;
@@ -312,7 +321,8 @@ export interface AdminEnrolmentInput {
   readonly name: string;
   readonly category: AgeCategory;
   readonly squadId: string;
-  readonly age: number;
+  /** ISO date, e.g. 2013-01-04. */
+  readonly dateOfBirth: string;
   readonly position: string;
   readonly plan: string;
   readonly monthlyFee: number;

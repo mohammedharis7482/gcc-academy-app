@@ -33,4 +33,5 @@ export const adminDemoConfig = {
   salaryByEngagement: { 'Full-time': 14000, 'Part-time': 7000, Guest: 4000 },
 } as const;
 
-export type AdminBillingPeriod = (typeof adminDemoConfig.billing.periods)[number];
+/** A billing period label such as "July 2026" (see config/billing.ts). */
+export type AdminBillingPeriod = string;

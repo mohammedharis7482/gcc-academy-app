@@ -20,8 +20,10 @@ Three roles share one app:
 
 - `demo` (default): typed local data saved to AsyncStorage, demo sign-in, no network calls
 - `live`: real sign-in through Supabase (`services/auth-service.ts`, `services/supabase.ts`).
-  Screens still read the demo academy data, matched to the account by its player or staff
-  code; moving each module to live data is Phase 4
+  Academy records (members, guardians, squads, coaches, fees, money, approvals, Admin
+  announcements) load from the backend in `services/live-academy-records.ts`, converted to
+  the same types the screens use. Coach operations, attendance, assessments, training plans,
+  learning and the Updates feed still use local data until Phases 4b and 4c
 
 The backend is in `supabase/` (Phase 2). Network calls go only through the Supabase client in
 `services/`; screens and components never call it directly.
@@ -175,8 +177,9 @@ contexts/   React state + persistence
 Never duplicate a fact across datasets. The `getSeed*` helpers in `data/academy.ts`
 build seed records only; screens and contexts read the live data from the providers.
 
-Dates come from the scripted demo timeline in `config/demo.ts` (11 July 2026), not
-the device clock. Stamp new records with `demoTimestamp()` from `utils/demo-clock.ts`.
+Dates come from the scripted demo timeline in `config/demo.ts` (11 July 2026) in demo builds
+and the real date in live builds. Money screens read periods from `config/billing.ts`; never use
+`adminDemoConfig.billing` directly. Stamp new records with `demoTimestamp()` from `utils/demo-clock.ts`.
 
 Saves must wait until stored data has loaded, and a failed read must never delete
 stored data. Any new provider with a reset must be added to `useResetDemoData()`.

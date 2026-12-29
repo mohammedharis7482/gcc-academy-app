@@ -17,6 +17,7 @@ import { useAdminData } from '@/contexts/admin-data-context';
 import { adminLayout } from '@/design/tokens/admin';
 import { EnrolmentStatus } from '@/types/admin';
 import { formatCurrency } from '@/utils/format';
+import { dateOfBirthInput, validateDateOfBirth } from '@/utils/date-of-birth';
 
 const plans = ['Annual Development', 'Quarterly Development', 'Monthly Foundation'] as const;
 const positions = ['Goalkeeper', 'Defender', 'Midfielder', 'Winger', 'Forward'] as const;
@@ -39,7 +40,7 @@ export default function EditMemberRoute() {
   // Prefilled from the current record so the form opens on what is already stored.
   const [squadId, setSquadId] = useState(member?.squadId ?? '');
   const [name, setName] = useState(member?.name ?? '');
-  const [age, setAge] = useState(member ? String(member.age) : '');
+  const [dateOfBirth, setDateOfBirth] = useState(dateOfBirthInput(member?.dateOfBirth ?? null));
   const [position, setPosition] = useState(member?.position ?? 'Midfielder');
   const [plan, setPlan] = useState(member?.plan ?? plans[1]);
   const [enrolment, setEnrolment] = useState<EnrolmentStatus>(member?.enrolment ?? 'active');
@@ -60,8 +61,8 @@ export default function EditMemberRoute() {
   const save = async () => {
     if (savingRef.current) return;
     if (!name.trim()) { setError('Enter the player name.'); return; }
-    const parsedAge = Number(age);
-    if (!Number.isFinite(parsedAge) || parsedAge < 6 || parsedAge > 19) { setError('Enter an age between 6 and 19.'); return; }
+    const birth = validateDateOfBirth(dateOfBirth);
+    if ('error' in birth) { setError(birth.error); return; }
     if (!guardianName.trim()) { setError('Enter the guardian name.'); return; }
     if (guardianPhone.replace(/\D/g, '').length < 10) { setError('Enter a valid guardian phone number.'); return; }
     if (!guardianEmail.includes('@')) { setError('Enter a valid guardian email address.'); return; }
@@ -69,7 +70,7 @@ export default function EditMemberRoute() {
     savingRef.current = true;
     try {
       const result = await admin.updateMember({
-        memberId: member.id, name, age: parsedAge, position, plan, enrolment, squadId: squad.id,
+        memberId: member.id, name, dateOfBirth: birth.iso, position, plan, enrolment, squadId: squad.id,
         guardian: { name: guardianName.trim(), relationship, phone: guardianPhone.trim(), email: guardianEmail.trim().toLowerCase() },
       });
       if (!result.value) { setError(result.error ?? 'Unable to save this member.'); return; }
@@ -87,7 +88,7 @@ export default function EditMemberRoute() {
         {squadChanged ? <InlineInfoBanner tone="info" title="Moving squad" message={`This also sets the category to ${squad?.ageCategory} and the monthly fee to ${formatCurrency(squad?.monthlyFee ?? 0)}.`} /> : null}
         <AppSelectRow label="Squad" value={squad?.name ?? 'Select a squad'} supportingText={squad ? `${squad.batch} · ${formatCurrency(squad.monthlyFee)} per month` : undefined} icon="account-group-outline" disabled={admin.isSaving} onPress={() => setSheet('squad')} />
         <AdminField title="Player name"><AppTextInput testID="admin-edit-name" value={name} onChangeText={(value) => { setName(value.slice(0, 60)); setError(undefined); }} maxLength={60} placeholder="Full name" accessibilityLabel="Player name" returnKeyType="next" error={error === 'Enter the player name.'} /></AdminField>
-        <AdminField title="Age"><AppTextInput testID="admin-edit-age" value={age} onChangeText={(value) => { setAge(value.replace(/\D/g, '').slice(0, 2)); setError(undefined); }} keyboardType="number-pad" maxLength={2} placeholder="Age in years" accessibilityLabel="Player age" error={error === 'Enter an age between 6 and 19.'} /></AdminField>
+        <AdminField title="Date of birth" supporting="DD/MM/YYYY"><AppTextInput testID="admin-edit-dob" value={dateOfBirth} onChangeText={(value) => { setDateOfBirth(value.replace(/[^\d/]/g, '').slice(0, 10)); setError(undefined); }} keyboardType="numbers-and-punctuation" maxLength={10} placeholder="DD/MM/YYYY" accessibilityLabel="Player date of birth" error={Boolean(error?.includes('date of birth'))} /></AdminField>
         <AppSelectRow label="Position" value={position} icon="soccer" disabled={admin.isSaving} onPress={() => setSheet('position')} />
         <AppSelectRow label="Membership plan" value={plan} icon="card-account-details-outline" disabled={admin.isSaving} onPress={() => setSheet('plan')} />
         <AppSelectRow label="Enrolment status" value={enrolmentLabels[enrolment]} icon="account-check-outline" disabled={admin.isSaving} onPress={() => setSheet('enrolment')} />

@@ -1,6 +1,7 @@
 import { getSeedPlayer } from '@/data/academy';
 import { AcademyPlayer, PlayerPosition, SquadSummary } from '@/types/academy';
 import { AdminMember, AdminSquad, EnrolmentStatus } from '@/types/admin';
+import { dateOfBirthLabel } from '@/utils/date-of-birth';
 
 /**
  * Builds the live training roster from the academy records.
@@ -28,7 +29,7 @@ function newMemberPlayer(member: AdminMember): AcademyPlayer {
     category: member.category,
     squadId: member.squadId,
     jerseyNumber: member.jerseyNumber,
-    dateOfBirth: 'Not recorded',
+    dateOfBirth: dateOfBirthLabel(member.dateOfBirth),
     age: member.age,
     position: toPosition(member.position),
     dominantFoot: 'Not recorded',

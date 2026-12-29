@@ -12,18 +12,19 @@ import { AppText } from '@/components/common/app-text';
 import { ProgressBar } from '@/components/common/progress-bar';
 import { ProfileSection, SubpageHeader } from '@/components/profile/profile-shared';
 import { ContentState } from '@/components/states/content-state';
-import { AdminBillingPeriod, adminDemoConfig } from '@/config/admin';
+import { AdminBillingPeriod } from '@/config/admin';
 import { useAdminData } from '@/contexts/admin-data-context';
 import { adminPeriodOptions } from '@/utils/admin-display';
 import { adminLayout } from '@/design/tokens/admin';
 import { colors, radius, shadows, spacing } from '@/design/tokens';
 import { formatCurrency } from '@/utils/format';
+import { billingCalendar } from '@/config/billing';
 
 
 export default function AdminReportsScreen() {
   const router = useRouter();
   const admin = useAdminData();
-  const [period, setPeriod] = useState<AdminBillingPeriod>(adminDemoConfig.billing.currentPeriod);
+  const [period, setPeriod] = useState<AdminBillingPeriod>(billingCalendar.currentPeriod);
   const [mixOpen, setMixOpen] = useState(false);
   const [attendanceOpen, setAttendanceOpen] = useState(false);
   const back = () => { if (router.canGoBack()) router.back(); else router.replace('/(admin)/(tabs)/settings'); };

@@ -14,7 +14,7 @@ try {
   await b.click('U10 Foundation Squad', { exact: false });
   await b.click('U13 Development Squad', { exact: false });
   await b.type('admin-member-name', 'Test Kid Rahman');
-  await b.type('admin-member-age', '12');
+  await b.type('admin-member-dob', '04/02/2014');
   await b.type('admin-member-guardian', 'Rahman K');
   await b.type('admin-member-phone', '+91 9876543210');
   await b.tap('admin-member-save');

@@ -12,12 +12,12 @@ import { AppTextInput } from '@/components/common/app-text-input';
 import { SubpageHeader } from '@/components/profile/profile-shared';
 import { InlineInfoBanner } from '@/components/states/inline-info-banner';
 import { useToast } from '@/components/states/success-toast';
-import { adminDemoConfig } from '@/config/admin';
 import { useAdminData } from '@/contexts/admin-data-context';
 import { adminLayout } from '@/design/tokens/admin';
 import { ExpenseCategory, PaymentMethod } from '@/types/admin';
 import { paymentMethodOptions, toPaymentMethod } from '@/utils/admin-display';
 import { formatCurrency } from '@/utils/format';
+import { billingCalendar } from '@/config/billing';
 
 const categories = ['Coach Salary', 'Ground Rent', 'Equipment', 'Transportation', 'Tournament', 'Events', 'Marketing', 'Maintenance', 'Office', 'Other'] as const satisfies readonly ExpenseCategory[];
 type ExpenseSheet = 'category' | 'method' | null;
@@ -53,7 +53,7 @@ export default function NewExpenseRoute() {
 
   return <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
     <AppScreen keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" contentContainerStyle={styles.content}>
-      <SubpageHeader title="Add Expense" subtitle={`Recorded against ${adminDemoConfig.billing.currentPeriod}`} onBack={back} backDisabled={admin.isSaving} />
+      <SubpageHeader title="Add Expense" subtitle={`Recorded against ${billingCalendar.currentPeriod}`} onBack={back} backDisabled={admin.isSaving} />
       <View style={styles.form}>
         {error ? <InlineInfoBanner tone="error" title="Check the expense" message={error} actionLabel="Dismiss" onAction={() => setError(undefined)} /> : null}
         {category === 'Coach Salary' ? <InlineInfoBanner tone="info" title="Paying a coach?" message="Use the Coach Salaries screen so the salary status updates with the expense." /> : null}

@@ -245,7 +245,7 @@ About **14–18 weeks** in total, depending on client response times and whether
 | 1 Specification | Drafted: `DATA_MODEL.md`, `PERMISSIONS.md`, `API_CONTRACT.md`, `PHASE_1_DECISIONS.md`. Awaiting client sign-off |
 | 2 Backend foundation | Built and tested locally (`supabase/`): schema, access rules, views, write functions, audit log, seed, 36 passing database tests, generated types. Hosted project not created yet |
 | 3 Connect the app | Done locally: demo/live build switch, real sign-in (staff email + password, parent phone code), session restore and logout through Supabase, `expo-updates` and EAS channels, `jest-expo` unit tests. Verified on web against the local backend; device check pending with Phase 0's |
-| 4 Live modules | Not started |
+| 4 Live modules | 4a Admin done locally: academy records load from Supabase and every Admin write calls the backend (21 live checks, confirmed in the database). 4b Coach and 4c Player next |
 | 5 Media and notifications | Not started |
 | 6 Payments | Not started |
 | 7 Content complete | Not started |

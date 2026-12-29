@@ -40,7 +40,7 @@ export default function CoachDashboardScreen() {
   const createdPlayers = new Set(assessmentState.records.filter((item) => item.source === 'coach-created').map((item) => item.playerId));
   const feedbackPending = Math.max(0, 4 - createdPlayers.size);
   const tasks = data.tasks.map((task) => {
-    if (task.type === 'attendance') return attendanceRecord ? { ...task, title: `${squad.ageCategory} attendance completed`, supportingText: `${attendanceSummary.marked} of ${attendanceSummary.total} players saved`, status: 'completed' as const } : { ...task, title: `Complete ${squad.ageCategory} attendance`, supportingText: `${attendanceSummary.marked} of ${attendanceSummary.total} players marked` };
+    if (task.type === 'attendance') return attendanceRecord ? { ...task, title: `${squad?.ageCategory ?? ''} attendance completed`, supportingText: `${attendanceSummary.marked} of ${attendanceSummary.total} players saved`, status: 'completed' as const } : { ...task, title: `Complete ${squad?.ageCategory ?? ''} attendance`, supportingText: `${attendanceSummary.marked} of ${attendanceSummary.total} players marked` };
     if (task.type === 'assessment') return { ...task, title: feedbackPending ? `Add feedback for ${feedbackPending} player${feedbackPending === 1 ? '' : 's'}` : 'Player feedback completed', supportingText: feedbackPending ? 'Post-session development notes' : 'All priority feedback has been published', status: feedbackPending ? 'pending' as const : 'completed' as const };
     if (task.type === 'training-plan' && trainingPlan?.source === 'coach-saved') {
       const completedDrills = trainingPlan.drills.filter((item) => item.completed).length;
@@ -48,11 +48,11 @@ export default function CoachDashboardScreen() {
       const savedSummary = completedDrills > 0
         ? `${completedDrills} activities complete${lessonCount ? ` · ${lessonCount} Sessions assigned` : ''}`
         : lessonCount > 0 ? `${lessonCount} Sessions assigned` : 'Session details ready';
-      if (trainingPlan.status === 'completed') return { ...task, title: `${squad.ageCategory} training session completed`, supportingText: savedSummary, status: 'completed' as const };
-      if (trainingPlan.status === 'in-progress') return { ...task, title: `${squad.ageCategory} session in progress`, supportingText: savedSummary, status: 'in-progress' as const };
-      return { ...task, title: `${squad.ageCategory} training plan saved`, supportingText: savedSummary, status: 'completed' as const };
+      if (trainingPlan.status === 'completed') return { ...task, title: `${squad?.ageCategory ?? ''} training session completed`, supportingText: savedSummary, status: 'completed' as const };
+      if (trainingPlan.status === 'in-progress') return { ...task, title: `${squad?.ageCategory ?? ''} session in progress`, supportingText: savedSummary, status: 'in-progress' as const };
+      return { ...task, title: `${squad?.ageCategory ?? ''} training plan saved`, supportingText: savedSummary, status: 'completed' as const };
     }
-    if (task.type === 'training-plan') return { ...task, title: `Upcoming ${squad.ageCategory} session` };
+    if (task.type === 'training-plan') return { ...task, title: `Upcoming ${squad?.ageCategory ?? ''} session` };
     return task;
   });
   const openTask = (task: CoachDashboardTask) => {

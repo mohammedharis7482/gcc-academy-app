@@ -18,7 +18,7 @@ function isSquadOverride(value: unknown) { return isRecord(value) && hasString(v
 function isExpense(value: unknown) { return isRecord(value) && hasString(value, 'id') && hasString(value, 'category') && typeof value.amount === 'number' && hasString(value, 'period') && hasString(value, 'paidTo') && hasString(value, 'method'); }
 function isIncome(value: unknown) { return isRecord(value) && hasString(value, 'id') && hasString(value, 'category') && typeof value.amount === 'number' && hasString(value, 'period') && hasString(value, 'receivedFrom') && hasString(value, 'method'); }
 /** Money In and Money Out arrived after the first release, so a payload saved before then is still valid. */
-function isMemberOverride(value: unknown) { return isRecord(value) && hasString(value, 'memberId') && hasString(value, 'name') && hasString(value, 'squadId') && typeof value.age === 'number' && isRecord(value.guardian); }
+function isMemberOverride(value: unknown) { return isRecord(value) && hasString(value, 'memberId') && hasString(value, 'name') && hasString(value, 'squadId') && (typeof value.dateOfBirth === 'string' || typeof value.age === 'number') && isRecord(value.guardian); }
 function isOptionalArrayOf(value: unknown, check: (item: unknown) => boolean) { return value === undefined || (Array.isArray(value) && value.every(check)); }
 
 function isOperationsPayload(value: unknown): value is AdminOperationsPayload {

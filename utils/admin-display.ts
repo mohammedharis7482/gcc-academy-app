@@ -1,7 +1,7 @@
 import type MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 
-import { adminDemoConfig } from '@/config/admin';
 import { PaymentMethod } from '@/types/admin';
+import { billingCalendar } from '@/config/billing';
 
 type IconName = keyof typeof MaterialCommunityIcons.glyphMap;
 
@@ -26,4 +26,4 @@ export function toPaymentMethod(id: string): PaymentMethod | undefined {
 }
 
 /** Billing period filter chips, shortened to the month because every period is 2026. */
-export const adminPeriodOptions = adminDemoConfig.billing.periods.map((period) => ({ value: period, label: period.replace(' 2026', '') }));
+export const adminPeriodOptions = billingCalendar.periods.map((period) => ({ value: period, label: period.split(' ')[0] }));

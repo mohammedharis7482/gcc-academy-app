@@ -11,12 +11,12 @@ import { AppTextInput } from '@/components/common/app-text-input';
 import { SubpageHeader } from '@/components/profile/profile-shared';
 import { InlineInfoBanner } from '@/components/states/inline-info-banner';
 import { useToast } from '@/components/states/success-toast';
-import { adminDemoConfig } from '@/config/admin';
 import { useAdminData } from '@/contexts/admin-data-context';
 import { adminLayout } from '@/design/tokens/admin';
 import { IncomeCategory, PaymentMethod } from '@/types/admin';
 import { paymentMethodOptions, toPaymentMethod } from '@/utils/admin-display';
 import { formatCurrency } from '@/utils/format';
+import { billingCalendar } from '@/config/billing';
 
 const categories = ['Camp Fees', 'Tournament Fees', 'Sponsorship', 'Merchandise', 'Other'] as const satisfies readonly IncomeCategory[];
 const categoryIcons: Readonly<Record<(typeof categories)[number], 'tent' | 'trophy-outline' | 'handshake-outline' | 'tshirt-crew-outline' | 'dots-horizontal-circle-outline'>> = {
@@ -55,7 +55,7 @@ export default function NewIncomeRoute() {
 
   return <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
     <AppScreen keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" contentContainerStyle={styles.content}>
-      <SubpageHeader title="Add Income" subtitle={`Recorded against ${adminDemoConfig.billing.currentPeriod}`} onBack={back} backDisabled={admin.isSaving} />
+      <SubpageHeader title="Add Income" subtitle={`Recorded against ${billingCalendar.currentPeriod}`} onBack={back} backDisabled={admin.isSaving} />
       <View style={styles.form}>
         {error ? <InlineInfoBanner tone="error" title="Check the income" message={error} actionLabel="Dismiss" onAction={() => setError(undefined)} /> : null}
         <InlineInfoBanner tone="info" title="Player fees are separate" message="Player fees are collected from a member's fee record. Use this for camps, tournaments, sponsorship, and merchandise." />

@@ -13,13 +13,14 @@ import { AppScreen } from '@/components/common/app-screen';
 import { SectionHeader } from '@/components/common/section-header';
 import { ContentState } from '@/components/states/content-state';
 import { InlineInfoBanner } from '@/components/states/inline-info-banner';
-import { adminDemoConfig, AdminBillingPeriod } from '@/config/admin';
+import { AdminBillingPeriod } from '@/config/admin';
 import { useAdminData } from '@/contexts/admin-data-context';
 import { adminPeriodOptions } from '@/utils/admin-display';
 import { adminLayout, adminTabBarMetrics } from '@/design/tokens/admin';
 import { spacing } from '@/design/tokens';
 import { AdminFeeRecord, AdminFeeStatus } from '@/types/admin';
 import { useSingleNavigation } from '@/hooks/use-single-navigation';
+import { billingCalendar } from '@/config/billing';
 
 type FeeFilter = 'all' | AdminFeeStatus;
 const statusOptions = [{ value: 'all' as const, label: 'All' }, { value: 'pending' as const, label: 'Pending' }, { value: 'overdue' as const, label: 'Overdue' }, { value: 'paid' as const, label: 'Paid' }];
@@ -28,7 +29,7 @@ export default function AdminFinanceScreen() {
   const admin = useAdminData();
   const router = useRouter();
   const navigateOnce = useSingleNavigation();
-  const [period, setPeriod] = useState<AdminBillingPeriod>(adminDemoConfig.billing.currentPeriod);
+  const [period, setPeriod] = useState<AdminBillingPeriod>(billingCalendar.currentPeriod);
   const [status, setStatus] = useState<FeeFilter>('pending');
   const [query, setQuery] = useState('');
   const [squadOpen, setSquadOpen] = useState(false);

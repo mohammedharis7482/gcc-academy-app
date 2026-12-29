@@ -15,13 +15,14 @@ import { useAdminData } from '@/contexts/admin-data-context';
 import { useProfile } from '@/contexts/profile-context';
 import { adminLayout, adminTabBarMetrics } from '@/design/tokens/admin';
 import { useSingleNavigation } from '@/hooks/use-single-navigation';
+import { billingCalendar } from '@/config/billing';
 
 export default function AdminOverviewScreen() {
   const router = useRouter();
   const navigateOnce = useSingleNavigation();
   const admin = useAdminData();
   const { session } = useProfile();
-  const period = adminDemoConfig.billing.currentPeriod;
+  const period = billingCalendar.currentPeriod;
 
   if (admin.status === 'loading') return <AppScreen withTabBarClearance tabBarMetrics={adminTabBarMetrics}><AdminDashboardSkeleton /></AppScreen>;
   if (admin.status === 'error') return <AppScreen withTabBarClearance tabBarMetrics={adminTabBarMetrics}><AdminHeader name={session?.displayName ?? adminDemoConfig.admin.name} roleTitle={adminDemoConfig.admin.roleTitle} academyName={admin.directory.profile.shortName} /><ContentState type="error" title="Academy overview unavailable" message="The academy directory could not be loaded on this device." onRetry={admin.retry} /></AppScreen>;

@@ -24,7 +24,7 @@ try {
   await b.click('Enrol Member');
   await b.waitForText('Add a player to an academy squad', 8000);
   await b.type('admin-member-name', 'Reset Test Kid');
-  await b.type('admin-member-age', '11');
+  await b.type('admin-member-dob', '04/02/2015');
   await b.type('admin-member-guardian', 'Guardian R');
   await b.type('admin-member-phone', '+91 9876500000');
   await b.tap('admin-member-save');

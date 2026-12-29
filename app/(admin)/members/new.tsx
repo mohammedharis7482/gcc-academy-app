@@ -15,6 +15,7 @@ import { useAdminData } from '@/contexts/admin-data-context';
 import { adminLayout } from '@/design/tokens/admin';
 import { EnrolmentStatus } from '@/types/admin';
 import { formatCurrency } from '@/utils/format';
+import { validateDateOfBirth } from '@/utils/date-of-birth';
 
 const plans = ['Annual Development', 'Quarterly Development', 'Monthly Foundation'] as const;
 const enrolmentChoices = ['Full member', 'Trial'] as const;
@@ -28,7 +29,7 @@ export default function NewMemberRoute() {
   const savingRef = useRef(false);
   const [squadId, setSquadId] = useState(admin.squads[0]?.id ?? '');
   const [name, setName] = useState('');
-  const [age, setAge] = useState('');
+  const [dateOfBirth, setDateOfBirth] = useState('');
   const [position, setPosition] = useState<(typeof positions)[number]>('Midfielder');
   const [plan, setPlan] = useState<(typeof plans)[number]>('Quarterly Development');
   const [enrolment, setEnrolment] = useState<Extract<EnrolmentStatus, 'active' | 'trial'>>('active');
@@ -43,15 +44,15 @@ export default function NewMemberRoute() {
   const save = async () => {
     if (savingRef.current) return;
     if (!name.trim()) { setError('Enter the player name.'); return; }
-    const parsedAge = Number(age);
-    if (!Number.isFinite(parsedAge) || parsedAge < 6 || parsedAge > 19) { setError('Enter an age between 6 and 19.'); return; }
+    const birth = validateDateOfBirth(dateOfBirth);
+    if ('error' in birth) { setError(birth.error); return; }
     if (!guardianName.trim()) { setError('Enter the guardian name.'); return; }
     if (guardianPhone.replace(/\D/g, '').length < 10) { setError('Enter a valid guardian phone number.'); return; }
     if (!squad) { setError('Select a squad for this member.'); return; }
     savingRef.current = true;
     try {
       const result = await admin.enrolMember({
-        name, category: squad.ageCategory, squadId: squad.id, age: parsedAge, position, plan, monthlyFee: squad.monthlyFee, enrolment,
+        name, category: squad.ageCategory, squadId: squad.id, dateOfBirth: birth.iso, position, plan, monthlyFee: squad.monthlyFee, enrolment,
         guardian: { name: guardianName.trim(), relationship: 'Guardian', phone: guardianPhone.trim(), email: `${guardianName.trim().toLowerCase().replace(/\s+/g, '.')}@guardian.gccacademy.in` },
       });
       if (!result.value) { setError(result.error ?? 'Unable to enrol this member.'); return; }
@@ -67,7 +68,7 @@ export default function NewMemberRoute() {
         {error ? <InlineInfoBanner tone="error" title="Check the enrolment" message={error} actionLabel="Dismiss" onAction={() => setError(undefined)} /> : null}
         <AppSelectRow label="Squad" value={squad?.name ?? 'Select a squad'} supportingText={squad ? `${squad.batch} · ${formatCurrency(squad.monthlyFee)} per month` : undefined} icon="account-group-outline" disabled={admin.isSaving} onPress={() => setSheet('squad')} />
         <AdminField title="Player name"><AppTextInput testID="admin-member-name" value={name} onChangeText={(value) => { setName(value.slice(0, 60)); setError(undefined); }} maxLength={60} placeholder="Full name" accessibilityLabel="Player name" returnKeyType="next" error={error === 'Enter the player name.'} /></AdminField>
-        <AdminField title="Age"><AppTextInput testID="admin-member-age" value={age} onChangeText={(value) => { setAge(value.replace(/\D/g, '').slice(0, 2)); setError(undefined); }} keyboardType="number-pad" maxLength={2} placeholder="Age in years" accessibilityLabel="Player age" error={error === 'Enter an age between 6 and 19.'} /></AdminField>
+        <AdminField title="Date of birth" supporting="DD/MM/YYYY"><AppTextInput testID="admin-member-dob" value={dateOfBirth} onChangeText={(value) => { setDateOfBirth(value.replace(/[^\d/]/g, '').slice(0, 10)); setError(undefined); }} keyboardType="numbers-and-punctuation" maxLength={10} placeholder="DD/MM/YYYY" accessibilityLabel="Player date of birth" error={Boolean(error?.includes('date of birth'))} /></AdminField>
         <AppSelectRow label="Position" value={position} icon="soccer" disabled={admin.isSaving} onPress={() => setSheet('position')} />
         <AppSelectRow label="Membership plan" value={plan} icon="card-account-details-outline" disabled={admin.isSaving} onPress={() => setSheet('plan')} />
         <AdminField title="Enrolment type" supporting="Trial members convert to full members after an approval."><AdminChoiceChips values={enrolmentChoices} selected={enrolment === 'trial' ? 'Trial' : 'Full member'} onSelect={(value) => setEnrolment(value === 'Trial' ? 'trial' : 'active')} label="Enrolment type" disabled={admin.isSaving} /></AdminField>

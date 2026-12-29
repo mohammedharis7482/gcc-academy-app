@@ -14,12 +14,13 @@ import { ProfileSection, SubpageHeader } from '@/components/profile/profile-shar
 import { ContentState } from '@/components/states/content-state';
 import { InlineInfoBanner } from '@/components/states/inline-info-banner';
 import { useToast } from '@/components/states/success-toast';
-import { AdminBillingPeriod, adminDemoConfig } from '@/config/admin';
+import { AdminBillingPeriod } from '@/config/admin';
 import { useAdminData } from '@/contexts/admin-data-context';
 import { adminLayout } from '@/design/tokens/admin';
 import { AdminCoachSalary, PaymentMethod } from '@/types/admin';
 import { adminPeriodOptions, paymentMethodOptions, toPaymentMethod } from '@/utils/admin-display';
 import { formatCurrency } from '@/utils/format';
+import { billingCalendar } from '@/config/billing';
 
 
 export default function AdminSalariesScreen() {
@@ -27,7 +28,7 @@ export default function AdminSalariesScreen() {
   const admin = useAdminData();
   const { showSuccess } = useToast();
   const payingRef = useRef(false);
-  const [period, setPeriod] = useState<AdminBillingPeriod>(adminDemoConfig.billing.currentPeriod);
+  const [period, setPeriod] = useState<AdminBillingPeriod>(billingCalendar.currentPeriod);
   const [method, setMethod] = useState<PaymentMethod>('Bank Transfer');
   const [methodSheet, setMethodSheet] = useState(false);
   const [pending, setPending] = useState<AdminCoachSalary | null>(null);
