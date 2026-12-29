@@ -1,7 +1,7 @@
 import { createContext, ReactNode, useCallback, useContext, useEffect, useMemo, useReducer, useRef } from 'react';
 
-import { attendanceSessions, createInitialDraft, getAttendanceSession, getDefaultAttendanceSessionForSquad, initialSubmittedAttendance, summarizeAttendance } from '@/data/attendance';
-import { getPlayerById } from '@/data/academy';
+import { useAcademyData } from '@/contexts/academy-data-context';
+import { alignEntriesToRoster, attendanceSessions, createInitialDraft, getAttendanceSession, getDefaultAttendanceSessionForSquad, initialSubmittedAttendance, summarizeAttendance } from '@/data/attendance';
 import { attendanceService } from '@/services/attendance-service';
 import { AttendanceLoadStatus, AttendanceSessionDefinition, AttendanceStatus, AttendanceSummary, PlayerAttendanceComputed, PlayerAttendanceEntry, PlayerSubmittedAttendance, SessionAttendance } from '@/types/attendance';
 
@@ -44,8 +44,8 @@ function attendanceReducer(state: AttendanceState, action: AttendanceAction): At
       const entries = createInitialDraft(action.sessionId, state.records);
       return { ...state, selectedSessionId: action.sessionId, draftEntries: entries, baselineEntries: entries, saveError: null };
     }
-    case 'set-status': return { ...state, draftEntries: state.draftEntries.map((entry) => entry.playerId === action.playerId ? { ...entry, status: action.status, note: action.status === 'absent' || action.status === 'late' ? entry.note : undefined, markedAt: action.markedAt } : entry), saveError: null };
-    case 'set-note': return { ...state, draftEntries: state.draftEntries.map((entry) => entry.playerId === action.playerId ? { ...entry, note: action.note } : entry), saveError: null };
+    case 'set-status': return { ...state, draftEntries: upsertEntry(state.draftEntries, action.playerId, (entry) => ({ ...entry, status: action.status, note: action.status === 'absent' || action.status === 'late' ? entry.note : undefined, markedAt: action.markedAt })), saveError: null };
+    case 'set-note': return { ...state, draftEntries: upsertEntry(state.draftEntries, action.playerId, (entry) => ({ ...entry, note: action.note })), saveError: null };
     case 'replace-draft': return { ...state, draftEntries: action.entries, saveError: null };
     case 'discard-draft': return { ...state, draftEntries: state.baselineEntries.map((entry) => ({ ...entry })), saveError: null };
     case 'save-start': return { ...state, isSaving: true, saveError: null };
@@ -53,6 +53,13 @@ function attendanceReducer(state: AttendanceState, action: AttendanceAction): At
     case 'save-error': return { ...state, isSaving: false, saveError: action.message };
     case 'reset': return { ...initialState, loadStatus: 'ready' };
   }
+}
+
+/** Updates a player's draft entry, adding one if the player joined the roster after the draft started. */
+function upsertEntry(entries: readonly PlayerAttendanceEntry[], playerId: string, change: (entry: PlayerAttendanceEntry) => PlayerAttendanceEntry) {
+  return entries.some((entry) => entry.playerId === playerId)
+    ? entries.map((entry) => entry.playerId === playerId ? change(entry) : entry)
+    : [...entries, change({ playerId, status: 'not-marked' })];
 }
 
 function entriesMatch(first: readonly PlayerAttendanceEntry[], second: readonly PlayerAttendanceEntry[]) {
@@ -101,7 +108,16 @@ function changeCount(counts: { present: number; absent: number; late: number }, 
 
 export function AttendanceProvider({ children }: { readonly children: ReactNode }) {
   const [state, dispatch] = useReducer(attendanceReducer, initialState);
+  const { getPlayer, getSquadPlayers } = useAcademyData();
   const savingRef = useRef(false);
+  const rosterIdsFor = useCallback((sessionId: string) => {
+    const session = getAttendanceSession(sessionId);
+    return session ? getSquadPlayers(session.squadId).map((player) => player.id) : [];
+  }, [getSquadPlayers]);
+  // The draft is always shown against the live roster of the selected session's squad.
+  const selectedRosterIds = useMemo(() => rosterIdsFor(state.selectedSessionId), [rosterIdsFor, state.selectedSessionId]);
+  const draftEntries = useMemo(() => alignEntriesToRoster(state.draftEntries, selectedRosterIds), [selectedRosterIds, state.draftEntries]);
+  const baselineEntries = useMemo(() => alignEntriesToRoster(state.baselineEntries, selectedRosterIds), [selectedRosterIds, state.baselineEntries]);
   const load = useCallback(async () => {
     dispatch({ type: 'load-start' });
     const result = await attendanceService.load();
@@ -116,30 +132,30 @@ export function AttendanceProvider({ children }: { readonly children: ReactNode 
   }, []);
   const setStatus = useCallback((playerId: string, status: AttendanceStatus) => dispatch({ type: 'set-status', playerId, status, markedAt: new Date().toISOString() }), []);
   const setNote = useCallback((playerId: string, note: string) => dispatch({ type: 'set-note', playerId, note: note.trim().slice(0, 80) || undefined }), []);
-  const markAllPresent = useCallback(() => dispatch({ type: 'replace-draft', entries: state.draftEntries.map((entry) => ({ ...entry, status: 'present', note: undefined, markedAt: new Date().toISOString() })) }), [state.draftEntries]);
-  const resetDraft = useCallback(() => dispatch({ type: 'replace-draft', entries: state.draftEntries.map((entry) => ({ playerId: entry.playerId, status: 'not-marked' })) }), [state.draftEntries]);
+  const markAllPresent = useCallback(() => dispatch({ type: 'replace-draft', entries: draftEntries.map((entry) => ({ ...entry, status: 'present', note: undefined, markedAt: new Date().toISOString() })) }), [draftEntries]);
+  const resetDraft = useCallback(() => dispatch({ type: 'replace-draft', entries: draftEntries.map((entry) => ({ playerId: entry.playerId, status: 'not-marked' })) }), [draftEntries]);
   const discardDraft = useCallback(() => dispatch({ type: 'discard-draft' }), []);
   const saveDraft = useCallback(async () => {
     const session = getAttendanceSession(state.selectedSessionId);
-    if (!session || state.draftEntries.length === 0 || state.isSaving || savingRef.current) return null;
+    if (!session || draftEntries.length === 0 || state.isSaving || savingRef.current) return null;
     savingRef.current = true;
     dispatch({ type: 'save-start' });
     const savedAt = new Date().toISOString();
-    const record: SessionAttendance = { sessionId: session.id, squadId: session.squadId, date: session.date, startTime: session.startTime, endTime: session.endTime, coachId: session.coachId, entries: state.draftEntries.map((entry) => ({ ...entry, markedAt: entry.markedAt ?? savedAt })), savedAt, isSubmitted: true };
+    const record: SessionAttendance = { sessionId: session.id, squadId: session.squadId, date: session.date, startTime: session.startTime, endTime: session.endTime, coachId: session.coachId, entries: draftEntries.map((entry) => ({ ...entry, markedAt: entry.markedAt ?? savedAt })), savedAt, isSubmitted: true };
     const records = [...state.records.filter((item) => item.sessionId !== record.sessionId), record];
     const persisted = await attendanceService.save(records);
     if (!persisted) { savingRef.current = false; dispatch({ type: 'save-error', message: 'Attendance could not be saved on this device. Check storage and try again.' }); return null; }
     dispatch({ type: 'save-success', record });
     savingRef.current = false;
     return record;
-  }, [state.draftEntries, state.isSaving, state.records, state.selectedSessionId]);
+  }, [draftEntries, state.isSaving, state.records, state.selectedSessionId]);
   const resetAttendance = useCallback(() => { savingRef.current = false; dispatch({ type: 'reset' }); }, []);
 
   const getSessionRecord = useCallback((sessionId: string) => state.records.find((record) => record.sessionId === sessionId && record.isSubmitted), [state.records]);
-  const getSessionEntries = useCallback((sessionId: string) => getSessionRecord(sessionId)?.entries ?? createInitialDraft(sessionId, state.records), [getSessionRecord, state.records]);
+  const getSessionEntries = useCallback((sessionId: string) => alignEntriesToRoster(getSessionRecord(sessionId)?.entries ?? createInitialDraft(sessionId, state.records), rosterIdsFor(sessionId)), [getSessionRecord, rosterIdsFor, state.records]);
   const getSessionSummary = useCallback((sessionId: string) => summarizeAttendance(getSessionEntries(sessionId)), [getSessionEntries]);
   const getPlayerSummary = useCallback((playerId: string): PlayerAttendanceComputed | undefined => {
-    const player = getPlayerById(playerId);
+    const player = getPlayer(playerId);
     if (!player) return undefined;
     const counts = { present: player.attendance.present, absent: player.attendance.absent, late: player.attendance.late };
     let hasSubmittedDelta = false;
@@ -158,17 +174,17 @@ export function AttendanceProvider({ children }: { readonly children: ReactNode 
     const latest = state.records.filter((record) => record.entries.some((entry) => entry.playerId === player.id && entry.status !== 'not-marked')).sort((a, b) => b.date.localeCompare(a.date))[0];
     const recalculatedPercentage = total ? Math.round(((counts.present + counts.late) / total) * 100) : 0;
     return { ...counts, total, percentage: hasSubmittedDelta ? recalculatedPercentage : player.attendance.percentage, currentStatus: currentEntry?.status ?? player.sessionStatus, lastAttendanceDate: latest ? getAttendanceSession(latest.sessionId)?.displayDate.replace(/^[^,]+, /, '') ?? player.attendance.lastAttendanceDate : player.attendance.lastAttendanceDate };
-  }, [state.records]);
+  }, [getPlayer, state.records]);
   const getPlayerHistory = useCallback((playerId: string): readonly PlayerSubmittedAttendance[] => state.records.flatMap((record) => {
     const entry = record.entries.find((item) => item.playerId === playerId);
     const session = getAttendanceSession(record.sessionId);
     return entry && session && record.savedAt ? [{ session, entry, savedAt: record.savedAt }] : [];
   }).sort((a, b) => b.session.date.localeCompare(a.session.date)), [state.records]);
 
-  const summary = useMemo(() => summarizeAttendance(state.draftEntries), [state.draftEntries]);
-  const hasUnsavedChanges = useMemo(() => !entriesMatch(state.draftEntries, state.baselineEntries), [state.baselineEntries, state.draftEntries]);
+  const summary = useMemo(() => summarizeAttendance(draftEntries), [draftEntries]);
+  const hasUnsavedChanges = useMemo(() => !entriesMatch(draftEntries, baselineEntries), [baselineEntries, draftEntries]);
   const dataValue = useMemo<AttendanceDataContextValue>(() => ({ sessions: attendanceSessions, records: state.records, loadStatus: state.loadStatus, loadError: state.loadError, getSessionEntries, getSessionSummary, getSessionRecord, getPlayerSummary, getPlayerHistory }), [getPlayerHistory, getPlayerSummary, getSessionEntries, getSessionRecord, getSessionSummary, state.loadError, state.loadStatus, state.records]);
-  const draftValue = useMemo<AttendanceDraftContextValue>(() => ({ selectedSessionId: state.selectedSessionId, draftEntries: state.draftEntries, summary, hasUnsavedChanges, isSaving: state.isSaving, saveError: state.saveError, selectSession, setStatus, setNote, markAllPresent, resetDraft, discardDraft, saveDraft, retryLoad: load, resetAttendance }), [discardDraft, hasUnsavedChanges, load, markAllPresent, resetAttendance, resetDraft, saveDraft, selectSession, setNote, setStatus, state.draftEntries, state.isSaving, state.saveError, state.selectedSessionId, summary]);
+  const draftValue = useMemo<AttendanceDraftContextValue>(() => ({ selectedSessionId: state.selectedSessionId, draftEntries, summary, hasUnsavedChanges, isSaving: state.isSaving, saveError: state.saveError, selectSession, setStatus, setNote, markAllPresent, resetDraft, discardDraft, saveDraft, retryLoad: load, resetAttendance }), [discardDraft, hasUnsavedChanges, load, markAllPresent, resetAttendance, resetDraft, saveDraft, selectSession, setNote, setStatus, draftEntries, state.isSaving, state.saveError, state.selectedSessionId, summary]);
   return <AttendanceDataContext.Provider value={dataValue}><AttendanceDraftContext.Provider value={draftValue}>{children}</AttendanceDraftContext.Provider></AttendanceDataContext.Provider>;
 }
 

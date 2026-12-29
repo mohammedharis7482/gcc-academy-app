@@ -12,16 +12,17 @@ import { InlineInfoBanner } from '@/components/states/inline-info-banner';
 import { useToast } from '@/components/states/success-toast';
 import { SubpageHeader } from '@/components/profile/profile-shared';
 import { useAcademyOperations } from '@/contexts/academy-operations-context';
-import { getPlayersByCategory } from '@/data/academy';
 import { getSessionTopic, learningLessons } from '@/data/learning';
 import { coachLayout } from '@/design/tokens';
 import { SessionAssignmentTarget } from '@/types/operations';
+import { useAcademyData } from '@/contexts/academy-data-context';
 
 const targetLabels = ['Category', 'One Player', 'Selected Players'] as const;
 type AssignmentSheet = 'session' | 'target' | 'category' | 'players' | null;
 
 export default function NewSessionAssignmentRoute() {
-  const router = useRouter(); const params = useLocalSearchParams<{ playerId?: string | string[] }>(); const initialPlayerId = Array.isArray(params.playerId) ? params.playerId[0] : params.playerId; const operations = useAcademyOperations(); const { showSuccess } = useToast(); const players = useMemo(() => getPlayersByCategory('U13'), []); const validInitialPlayerId = players.some((player) => player.id === initialPlayerId) ? initialPlayerId : undefined;
+  const { getCategoryPlayers } = useAcademyData();
+  const router = useRouter(); const params = useLocalSearchParams<{ playerId?: string | string[] }>(); const initialPlayerId = Array.isArray(params.playerId) ? params.playerId[0] : params.playerId; const operations = useAcademyOperations(); const { showSuccess } = useToast(); const players = useMemo(() => getCategoryPlayers('U13'), [getCategoryPlayers]); const validInitialPlayerId = players.some((player) => player.id === initialPlayerId) ? initialPlayerId : undefined;
   const assigningRef = useRef(false);
   const [sessionId, setSessionId] = useState(learningLessons[0].id); const [targetLabel, setTargetLabel] = useState<(typeof targetLabels)[number]>(validInitialPlayerId ? 'One Player' : 'Category'); const [selectedPlayerIds, setSelectedPlayerIds] = useState<readonly string[]>(validInitialPlayerId ? [validInitialPlayerId] : []); const [message, setMessage] = useState('Watch this Academy Session before your next training.'); const [error, setError] = useState<string>(); const [sheet, setSheet] = useState<AssignmentSheet>(null);
   const back = () => { if (router.canGoBack()) router.back(); else router.replace('/(coach)/(tabs)'); };

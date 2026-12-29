@@ -1,6 +1,6 @@
 import { createContext, ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 
-import { getPlayerById } from '@/data/academy';
+import { useAcademyData } from '@/contexts/academy-data-context';
 import { assessmentSkills } from '@/data/assessments';
 import { assessmentService } from '@/services/assessment-service';
 import { AssessmentDraft, CoachAssessment } from '@/types/assessment';
@@ -27,10 +27,10 @@ interface AssessmentContextValue {
 const AssessmentContext = createContext<AssessmentContextValue | undefined>(undefined);
 const skillCount = 7;
 
-function validateDraft(draft: AssessmentDraft): string | undefined {
+function validateDraft(draft: AssessmentDraft, playerExists: boolean): string | undefined {
   const strength = draft.strength === 'Custom' ? draft.customStrength.trim() : draft.strength;
   const improvement = draft.improvementArea === 'Custom' ? draft.customImprovement.trim() : draft.improvementArea;
-  if (!getPlayerById(draft.playerId)) return 'Select a valid player.';
+  if (!playerExists) return 'Select a valid player.';
   if (!strength) return 'Select a strength.';
   if (!improvement) return 'Select an improvement area.';
   if (!draft.comment.trim()) return 'Add a short coach comment.';
@@ -39,19 +39,20 @@ function validateDraft(draft: AssessmentDraft): string | undefined {
   return undefined;
 }
 
-function toUpdate(record: CoachAssessment): AcademyCommunicationUpdate | null {
+function toUpdate(record: CoachAssessment, playerName: string): AcademyCommunicationUpdate | null {
   if (record.playerId !== 'player-ayaan' || record.source !== 'coach-created') return null;
   const full = record.mode === 'full-assessment';
   return {
     id: `coach-assessment-update-${record.id}`, category: 'General Notice', priority: 'important', title: full ? 'New Assessment Available' : 'New Coach Feedback',
     preview: record.comment, message: record.comment, publishedAt: 'Today', relativeTime: 'Just now', dateGroup: 'Today', senderName: 'Coach Sandeep', senderRole: 'Technical Coach',
-    audienceLabel: getPlayerById(record.playerId)?.name ?? 'Assigned player', actionType: full ? 'progress' : 'feedback', actionLabel: full ? 'View assessment' : 'View feedback', targetId: record.id,
-    metadata: { coach: 'Sandeep', assessmentPeriod: record.periodLabel, audience: getPlayerById(record.playerId)?.name ?? 'Assigned player' }, initiallyRead: false,
+    audienceLabel: playerName, actionType: full ? 'progress' : 'feedback', actionLabel: full ? 'View assessment' : 'View feedback', targetId: record.id,
+    metadata: { coach: 'Sandeep', assessmentPeriod: record.periodLabel, audience: playerName }, initiallyRead: false,
   };
 }
 
 export function AssessmentProvider({ children }: { readonly children: ReactNode }) {
   const { syncAssessmentUpdates } = useUpdates();
+  const { getPlayer } = useAcademyData();
   const [records, setRecords] = useState<readonly CoachAssessment[]>([]);
   const recordsRef = useRef(records);
   const savingRef = useRef(false);
@@ -66,7 +67,7 @@ export function AssessmentProvider({ children }: { readonly children: ReactNode 
     setRecords(result.records); setStorageWarning(result.failed); setStatus(result.failed ? 'error' : 'ready');
   }, []);
   useEffect(() => { void load(); }, [load]);
-  useEffect(() => { syncAssessmentUpdates(records.flatMap((record) => { const update = toUpdate(record); return update ? [update] : []; })); }, [records, syncAssessmentUpdates]);
+  useEffect(() => { syncAssessmentUpdates(records.flatMap((record) => { const update = toUpdate(record, getPlayer(record.playerId)?.name ?? 'Assigned player'); return update ? [update] : []; })); }, [getPlayer, records, syncAssessmentUpdates]);
 
   const getPlayerAssessments = useCallback((playerId: string) => records.filter((item) => item.playerId === playerId), [records]);
   const getAssessmentById = useCallback((id: string) => records.find((item) => item.id === id), [records]);
@@ -75,9 +76,10 @@ export function AssessmentProvider({ children }: { readonly children: ReactNode 
   const getRecommendedLessonIdsForPlayer = useCallback((playerId: string) => [...new Set(records.filter((item) => item.playerId === playerId).flatMap((item) => item.recommendedLessonIds))], [records]);
 
   const publish = useCallback(async (draft: AssessmentDraft): Promise<PublishResult> => {
-    const error = validateDraft(draft); if (error) return { error };
+    const player = getPlayer(draft.playerId);
+    const error = validateDraft(draft, Boolean(player)); if (error) return { error };
     if (savingRef.current) return { error: 'Feedback is already being saved.' };
-    const player = getPlayerById(draft.playerId); if (!player) return { error: 'Player not found.' };
+    if (!player) return { error: 'Player not found.' };
     savingRef.current = true; setIsSaving(true);
     const strength = draft.strength === 'Custom' ? draft.customStrength.trim() : draft.strength;
     const improvementArea = draft.improvementArea === 'Custom' ? draft.customImprovement.trim() : draft.improvementArea;
@@ -93,7 +95,7 @@ export function AssessmentProvider({ children }: { readonly children: ReactNode 
     const saved = await assessmentService.save(next);
     setStorageWarning(!saved); savingRef.current = false; setIsSaving(false);
     return saved ? { record } : { record, error: 'Saved for this session, but device persistence is unavailable.' };
-  }, []);
+  }, [getPlayer]);
 
   const resetAssessments = useCallback(async () => { const result = await assessmentService.load(); const seeds = result.records.filter((item) => item.source === 'seed'); setRecords(seeds); recordsRef.current = seeds; await assessmentService.save(seeds); }, []);
   const value = useMemo(() => ({ records, status, isSaving, storageWarning, getAssessmentById, getPlayerAssessments, getLatestAssessment, getLatestFullAssessment, getRecommendedLessonIds: getRecommendedLessonIdsForPlayer, publish, retry: load, resetAssessments }), [getAssessmentById, getLatestAssessment, getLatestFullAssessment, getPlayerAssessments, getRecommendedLessonIdsForPlayer, isSaving, load, publish, records, resetAssessments, status, storageWarning]);

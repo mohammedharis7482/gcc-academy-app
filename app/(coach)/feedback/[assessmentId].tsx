@@ -9,14 +9,15 @@ import { ProgressBar } from '@/components/common/progress-bar';
 import { ProfileSection, SubpageHeader, SurfaceCard } from '@/components/profile/profile-shared';
 import { ContentState } from '@/components/states/content-state';
 import { useAssessments } from '@/contexts/assessment-context';
-import { getPlayerById } from '@/data/academy';
 import { assessmentAverage, assessmentSkills, ratingLabels } from '@/data/assessments';
 import { getLessonById } from '@/data/learning';
 import { colors, layout, radius, spacing } from '@/design/tokens';
+import { useAcademyData } from '@/contexts/academy-data-context';
 
 function normalize(value: string | string[] | undefined) { const item = Array.isArray(value) ? value[0] : value; return item?.trim() || undefined; }
 export default function CoachAssessmentDetailScreen() {
-  const params = useLocalSearchParams<{ assessmentId?: string | string[] }>(); const router = useRouter(); const { getAssessmentById, status } = useAssessments(); const assessmentId = normalize(params.assessmentId); const assessment = assessmentId ? getAssessmentById(assessmentId) : undefined; const player = assessment ? getPlayerById(assessment.playerId) : undefined;
+  const { getPlayer } = useAcademyData();
+  const params = useLocalSearchParams<{ assessmentId?: string | string[] }>(); const router = useRouter(); const { getAssessmentById, status } = useAssessments(); const assessmentId = normalize(params.assessmentId); const assessment = assessmentId ? getAssessmentById(assessmentId) : undefined; const player = assessment ? getPlayer(assessment.playerId) : undefined;
   const back = () => { if (router.canGoBack()) router.back(); else router.replace('/(coach)/feedback/history'); };
   if (status === 'loading') return <AppScreen withTabBarClearance={false}><ContentState type="loading" title="Loading assessment" message="Restoring the published coach record." /></AppScreen>;
   if (!assessment || !player) return <AppScreen withTabBarClearance={false}><SubpageHeader title="Assessment Detail" onBack={back} /><ContentState type="error" title="Assessment not found" message="This assessment ID is invalid or is no longer available." actionLabel="Back to history" onRetry={back} /></AppScreen>;

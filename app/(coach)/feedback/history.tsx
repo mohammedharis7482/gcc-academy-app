@@ -9,17 +9,18 @@ import { AppText } from '@/components/common/app-text';
 import { SubpageHeader } from '@/components/profile/profile-shared';
 import { ContentState } from '@/components/states/content-state';
 import { useAssessments } from '@/contexts/assessment-context';
-import { getPlayerById } from '@/data/academy';
 import { colors, layout, spacing } from '@/design/tokens';
 import { FeedbackHistoryFilter } from '@/types/assessment';
 import { useSingleNavigation } from '@/hooks/use-single-navigation';
+import { useAcademyData } from '@/contexts/academy-data-context';
 
 const filters: readonly FeedbackHistoryFilter[] = ['all', 'quick-feedback', 'full-assessment', 'U10', 'U13', 'U15'];
 export default function CoachFeedbackHistoryScreen() {
-  const params = useLocalSearchParams<{ playerId?: string | string[] }>(); const requestedPlayerId = Array.isArray(params.playerId) ? params.playerId[0] : params.playerId; const selectedPlayer = requestedPlayerId ? getPlayerById(requestedPlayerId) : undefined;
+  const { getPlayer } = useAcademyData();
+  const params = useLocalSearchParams<{ playerId?: string | string[] }>(); const requestedPlayerId = Array.isArray(params.playerId) ? params.playerId[0] : params.playerId; const selectedPlayer = requestedPlayerId ? getPlayer(requestedPlayerId) : undefined;
   const router = useRouter(); const insets = useSafeAreaInsets(); const { records, status, retry } = useAssessments(); const [filter, setFilter] = useState<FeedbackHistoryFilter>('all');
   const navigateOnce = useSingleNavigation();
-  const filtered = useMemo(() => records.filter((record) => (!selectedPlayer || record.playerId === selectedPlayer.id) && (filter === 'all' || filter === record.mode || getPlayerById(record.playerId)?.category === filter)), [filter, records, selectedPlayer]);
+  const filtered = useMemo(() => records.filter((record) => (!selectedPlayer || record.playerId === selectedPlayer.id) && (filter === 'all' || filter === record.mode || getPlayer(record.playerId)?.category === filter)), [filter, getPlayer, records, selectedPlayer]);
   const back = () => { if (router.canGoBack()) router.back(); else router.replace('/(coach)/(tabs)'); };
   const header = <View><SubpageHeader title="Feedback History" subtitle={selectedPlayer?.name ?? 'Published player development notes'} onBack={back} /><View style={styles.filters}><AppText variant="caption" weight="extraBold" color={colors.neutral.textSecondary}>FILTER</AppText><ChoiceChips values={filters} selected={filter} onSelect={setFilter} labelPrefix="Feedback history" /></View></View>;
   if (status === 'loading') return <SafeAreaView style={styles.safe} edges={['top']}><ContentState type="loading" title="Loading feedback" message="Restoring coach assessment history." /></SafeAreaView>;

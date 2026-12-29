@@ -1,4 +1,4 @@
-import { getPlayerById, sharedAcademyData } from '@/data/academy';
+import { getSeedPlayer, sharedAcademyData } from '@/data/academy';
 import { getLessonById } from '@/data/learning';
 import { latestAssessmentId } from '@/data/progress-details';
 import { AssessmentDevelopmentGoal, AssessmentPeriod, AssessmentSkillKey, CoachAssessment, SkillRatingValue } from '@/types/assessment';
@@ -35,11 +35,11 @@ export function getRecommendedGoal(improvementArea: string): AssessmentDevelopme
 export const ratingLabels: Readonly<Record<SkillRatingValue, string>> = { 1: 'Needs support', 2: 'Developing', 3: 'On track', 4: 'Strong', 5: 'Excellent' };
 
 const seedPlayers = {
-  ayaan: getPlayerById('player-ayaan'), arjun: getPlayerById('player-u13-06'), joel: getPlayerById('player-u10-09'), farhan: getPlayerById('player-u13-02'), nived: getPlayerById('player-u13-08'),
+  ayaan: getSeedPlayer('player-ayaan'), arjun: getSeedPlayer('player-u13-06'), joel: getSeedPlayer('player-u10-09'), farhan: getSeedPlayer('player-u13-02'), nived: getSeedPlayer('player-u13-08'),
 };
 const allRatings = (values: readonly SkillRatingValue[]) => assessmentSkills.map((skill, index) => ({ skill: skill.key, rating: values[index] ?? 3 }));
 function seeded(playerId: string | undefined, input: Omit<CoachAssessment, 'playerId' | 'squadId' | 'coachId' | 'status' | 'source'>): CoachAssessment | null {
-  const player = playerId ? getPlayerById(playerId) : undefined;
+  const player = playerId ? getSeedPlayer(playerId) : undefined;
   if (!player) return null;
   return { ...input, playerId: player.id, squadId: player.squadId, coachId: 'coach-sandeep', status: 'published', source: 'seed' };
 }
@@ -53,13 +53,13 @@ const featuredSeedAssessments: readonly CoachAssessment[] = [
 ].filter((item): item is CoachAssessment => item !== null);
 
 function genericRatings(playerId: string): readonly { readonly skill: AssessmentSkillKey; readonly rating: SkillRatingValue }[] {
-  const player = getPlayerById(playerId); if (!player) return [];
+  const player = getSeedPlayer(playerId); if (!player) return [];
   const valueFor = (label: string) => player.skills.find((skill) => skill.label.toLowerCase().includes(label))?.rating ?? player.latestRating;
   const safe = (value: number): SkillRatingValue => Math.min(5, Math.max(1, Math.round(value))) as SkillRatingValue;
   return [{ skill: 'first-touch', rating: safe(valueFor('first touch')) }, { skill: 'passing', rating: safe(valueFor('passing')) }, { skill: 'dribbling', rating: safe(valueFor('dribbling')) }, { skill: 'shooting', rating: safe(player.latestRating - 0.3) }, { skill: 'fitness', rating: safe(valueFor('pace')) }, { skill: 'teamwork', rating: safe(valueFor('teamwork')) }, { skill: 'discipline', rating: safe(player.latestRating + 0.2) }];
 }
 const featuredPlayerIds = new Set(featuredSeedAssessments.map((item) => item.playerId));
-const genericSeedAssessments: readonly CoachAssessment[] = sharedAcademyData.assessments.filter((item) => !featuredPlayerIds.has(item.playerId)).map((item) => ({ id: item.id, playerId: item.playerId, coachId: item.coachId, squadId: getPlayerById(item.playerId)?.squadId ?? 'u13', mode: 'full-assessment', periodLabel: 'Monthly Review', createdAt: '2026-07-03T12:00:00.000Z', skillRatings: genericRatings(item.playerId), strength: item.strength, improvementArea: item.improvementArea, comment: `Good effort in training. Keep working on ${item.improvementArea.toLowerCase()} with control and confidence.`, developmentGoal: { title: item.focus, progressValue: getPlayerById(item.playerId)?.goalProgress ?? 0, dueLabel: 'Next monthly review' }, recommendedLessonIds: getPlayerById(item.playerId)?.assignedLessonIds ?? [], status: 'published', source: 'seed' }));
+const genericSeedAssessments: readonly CoachAssessment[] = sharedAcademyData.assessments.filter((item) => !featuredPlayerIds.has(item.playerId)).map((item) => ({ id: item.id, playerId: item.playerId, coachId: item.coachId, squadId: getSeedPlayer(item.playerId)?.squadId ?? 'u13', mode: 'full-assessment', periodLabel: 'Monthly Review', createdAt: '2026-07-03T12:00:00.000Z', skillRatings: genericRatings(item.playerId), strength: item.strength, improvementArea: item.improvementArea, comment: `Good effort in training. Keep working on ${item.improvementArea.toLowerCase()} with control and confidence.`, developmentGoal: { title: item.focus, progressValue: getSeedPlayer(item.playerId)?.goalProgress ?? 0, dueLabel: 'Next monthly review' }, recommendedLessonIds: getSeedPlayer(item.playerId)?.assignedLessonIds ?? [], status: 'published', source: 'seed' }));
 export const seedCoachAssessments: readonly CoachAssessment[] = [...featuredSeedAssessments, ...genericSeedAssessments];
 
 export function getRecommendedLessonIds(improvementArea: string): readonly string[] {

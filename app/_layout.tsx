@@ -30,7 +30,7 @@ export default function RootLayout() {
   const [fontsLoaded, fontError] = useFonts({ Manrope_400Regular, Manrope_500Medium, Manrope_600SemiBold, Manrope_700Bold, Manrope_800ExtraBold });
   useEffect(() => { if (fontsLoaded || fontError) void SplashScreen.hideAsync(); }, [fontsLoaded, fontError]);
   if (!fontsLoaded && !fontError) return null;
-  return <RootErrorBoundary><ThemeProvider value={navigationTheme}><ToastProvider><AcademyDataProvider><AttendanceProvider><ProfileProvider><LearningProvider><UpdatesProvider><AdminDataProvider><AcademyOperationsProvider><AssessmentProvider><TrainingPlanProvider><View style={styles.app}><OfflineBanner /><AppNavigator /></View></TrainingPlanProvider></AssessmentProvider></AcademyOperationsProvider></AdminDataProvider></UpdatesProvider></LearningProvider></ProfileProvider></AttendanceProvider></AcademyDataProvider><AppStatusBar /></ToastProvider></ThemeProvider></RootErrorBoundary>;
+  return <RootErrorBoundary><ThemeProvider value={navigationTheme}><ToastProvider><ProfileProvider><UpdatesProvider><LearningProvider><AdminDataProvider><AcademyDataProvider><AttendanceProvider><AcademyOperationsProvider><AssessmentProvider><TrainingPlanProvider><View style={styles.app}><OfflineBanner /><AppNavigator /></View></TrainingPlanProvider></AssessmentProvider></AcademyOperationsProvider></AttendanceProvider></AcademyDataProvider></AdminDataProvider></LearningProvider></UpdatesProvider></ProfileProvider><AppStatusBar /></ToastProvider></ThemeProvider></RootErrorBoundary>;
 }
 
 function AppStatusBar() {

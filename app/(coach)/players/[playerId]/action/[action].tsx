@@ -3,9 +3,9 @@ import { Redirect, useLocalSearchParams, useRouter } from 'expo-router';
 import { AppScreen } from '@/components/common/app-screen';
 import { SubpageHeader } from '@/components/profile/profile-shared';
 import { ContentState } from '@/components/states/content-state';
-import { getPlayerById } from '@/data/academy';
 import { useAssessments } from '@/contexts/assessment-context';
 import { CoachPlayerAction } from '@/types/academy';
+import { useAcademyData } from '@/contexts/academy-data-context';
 
 const actions: Readonly<Record<CoachPlayerAction, string>> = {
   'attendance-history': 'Attendance History', assessment: 'Full Assessment', feedback: 'Add Feedback',
@@ -15,7 +15,8 @@ function normalize(value: string | string[] | undefined) { return Array.isArray(
 function isAction(value: string | undefined): value is CoachPlayerAction { return Boolean(value && value in actions); }
 
 export default function CoachPlayerActionScreen() {
-  const params = useLocalSearchParams<{ playerId?: string | string[]; action?: string | string[] }>(); const router = useRouter(); const assessmentState = useAssessments(); const playerId = normalize(params.playerId); const actionParam = normalize(params.action); const player = playerId ? getPlayerById(playerId) : undefined; const action = isAction(actionParam) ? actions[actionParam] : undefined; const dynamicAssessment = player ? assessmentState.getLatestFullAssessment(player.id) : undefined;
+  const { getPlayer } = useAcademyData();
+  const params = useLocalSearchParams<{ playerId?: string | string[]; action?: string | string[] }>(); const router = useRouter(); const assessmentState = useAssessments(); const playerId = normalize(params.playerId); const actionParam = normalize(params.action); const player = playerId ? getPlayer(playerId) : undefined; const action = isAction(actionParam) ? actions[actionParam] : undefined; const dynamicAssessment = player ? assessmentState.getLatestFullAssessment(player.id) : undefined;
   const back = () => { if (router.canGoBack()) router.back(); else router.replace('/(coach)/(tabs)/players'); };
   if (!player || !action) return <AppScreen withTabBarClearance={false}><SubpageHeader title="Coach Action" onBack={back} /><ContentState type="error" title="Action unavailable" message="The player or requested Coach action could not be found." onRetry={back} actionLabel="Go back" /></AppScreen>;
   if (actionParam === 'attendance-history') return <Redirect href={{ pathname: '/(coach)/(tabs)/attendance', params: { playerId: player.id } }} />;

@@ -19,7 +19,7 @@ import { PageHeaderSkeleton, SummaryCardSkeleton } from '@/components/states/loa
 import { useToast } from '@/components/states/success-toast';
 import { useAcademyData } from '@/contexts/academy-data-context';
 import { useAssessments } from '@/contexts/assessment-context';
-import { getPlayerById, searchPlayers } from '@/data/academy';
+import { searchPlayers } from '@/data/academy';
 import { coachAssessmentSkills, getRecommendedLessonIds } from '@/data/assessments';
 import { coachLayout, colors, layout, spacing } from '@/design/tokens';
 import { AcademyPlayer } from '@/types/academy';
@@ -39,8 +39,9 @@ function draftError(draft: AssessmentDraft): string | undefined {
 type FeedbackConfirmation = 'discard' | 'change-player' | 'publish' | null;
 
 export default function CoachFeedbackEntryScreen() {
+  const { getPlayer } = useAcademyData();
   const params = useLocalSearchParams<{ playerId?: string | string[] }>(); const initialPlayerId = normalize(params.playerId);
-  const initialPlayer = initialPlayerId ? getPlayerById(initialPlayerId) : undefined;
+  const initialPlayer = initialPlayerId ? getPlayer(initialPlayerId) : undefined;
   const [selectedPlayerId, setSelectedPlayerId] = useState<string | null>(initialPlayer?.id ?? null);
   if (initialPlayerId && !initialPlayer) return <InvalidPlayer />;
   return selectedPlayerId ? <AssessmentForm playerId={selectedPlayerId} onChooseAnother={() => setSelectedPlayerId(null)} /> : <PlayerSelector onSelect={(player) => setSelectedPlayerId(player.id)} />;
@@ -49,10 +50,11 @@ export default function CoachFeedbackEntryScreen() {
 function InvalidPlayer() { const router = useRouter(); return <AppScreen withTabBarClearance={false}><ContentState type="error" title="Player not found" message="This player ID is missing or is not part of the academy roster." actionLabel="Choose a player" onRetry={() => router.replace('/(coach)/feedback')} /></AppScreen>; }
 
 function PlayerSelector({ onSelect }: { readonly onSelect: (player: AcademyPlayer) => void }) {
+  const { getPlayer } = useAcademyData();
   const data = useAcademyData(); const router = useRouter(); const insets = useSafeAreaInsets(); const [query, setQuery] = useState(''); const [category, setCategory] = useState<RosterCategoryFilter>('U13');
   const players = useMemo(() => searchPlayers(category === 'All' ? data.players : data.players.filter((player) => player.category === category), query), [category, data.players, query]);
   const recentIds = ['player-ayaan', 'player-u13-02', 'player-u13-06', 'player-u10-01'];
-  const recent = recentIds.flatMap((id) => { const player = getPlayerById(id); return player ? [player] : []; });
+  const recent = recentIds.flatMap((id) => { const player = getPlayer(id); return player ? [player] : []; });
   const back = () => { if (router.canGoBack()) router.back(); else router.replace('/(coach)/(tabs)'); };
   const header = <View><SubpageHeader title="Add Feedback" subtitle="Select a player to begin" onBack={back} /><View style={styles.selectorControls}><View><AppText variant="heading" weight="extraBold">Recent Players</AppText><View style={styles.recent}>{recent.map((player) => <AppButton key={player.id} label={player.name} variant="secondary" onPress={() => onSelect(player)} style={styles.recentButton} accessibilityLabel={`Select ${player.name}`} />)}</View></View><PlayerSearch query={query} onChange={setQuery} /><View><AppText variant="caption" weight="extraBold" color={colors.neutral.textSecondary} style={styles.filterLabel}>CATEGORY</AppText><CategoryFilters selected={category} onSelect={setCategory} /></View><AppText variant="heading" weight="extraBold">All Players</AppText></View></View>;
   if (data.rosterStatus === 'loading') return <SafeAreaView style={styles.safe} edges={['top']}><PlayerRosterSkeleton /></SafeAreaView>;
@@ -61,7 +63,8 @@ function PlayerSelector({ onSelect }: { readonly onSelect: (player: AcademyPlaye
 }
 
 function AssessmentForm({ playerId, onChooseAnother }: { readonly playerId: string; readonly onChooseAnother: () => void }) {
-  const player = getPlayerById(playerId); const router = useRouter(); const navigation = useNavigation(); const assessments = useAssessments();
+  const { getPlayer } = useAcademyData();
+  const player = getPlayer(playerId); const router = useRouter(); const navigation = useNavigation(); const assessments = useAssessments();
   const { showSuccess } = useToast();
   const insets = useSafeAreaInsets();
   const [draft, setDraft] = useState(() => initialDraft(playerId)); const [dirty, setDirty] = useState(false); const [allowExit, setAllowExit] = useState(false); const [submitError, setSubmitError] = useState<string | null>(null); const [confirmation, setConfirmation] = useState<FeedbackConfirmation>(null); const pendingExitRef = useRef<(() => void) | null>(null); const publishingRef = useRef(false);

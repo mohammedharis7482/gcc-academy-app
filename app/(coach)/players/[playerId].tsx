@@ -13,7 +13,7 @@ import { useAcademyData } from '@/contexts/academy-data-context';
 import { useAttendanceData } from '@/contexts/attendance-context';
 import { useAssessments } from '@/contexts/assessment-context';
 import { useTrainingPlans } from '@/contexts/training-plan-context';
-import { getLatestPlayerAssessment, getPlayerById, getRecentPlayerFeedback } from '@/data/academy';
+import { getLatestPlayerAssessment, getRecentPlayerFeedback } from '@/data/academy';
 import { assessmentAverage, assessmentSkills } from '@/data/assessments';
 import { getDefaultAttendanceSessionForSquad } from '@/data/attendance';
 import { getLessonById } from '@/data/learning';
@@ -25,7 +25,8 @@ import { useSingleNavigation } from '@/hooks/use-single-navigation';
 function normalizeParam(value: string | string[] | undefined) { return Array.isArray(value) ? value[0] : value; }
 
 export default function CoachPlayerDetailScreen() {
-  const params = useLocalSearchParams<{ playerId?: string | string[] }>(); const router = useRouter(); const data = useAcademyData(); const attendance = useAttendanceData(); const assessmentState = useAssessments(); const trainingState = useTrainingPlans(); const playerId = normalizeParam(params.playerId); const basePlayer = playerId ? getPlayerById(playerId) : undefined; const attendanceSummary = basePlayer ? attendance.getPlayerSummary(basePlayer.id) : undefined;
+  const { getPlayer } = useAcademyData();
+  const params = useLocalSearchParams<{ playerId?: string | string[] }>(); const router = useRouter(); const data = useAcademyData(); const attendance = useAttendanceData(); const assessmentState = useAssessments(); const trainingState = useTrainingPlans(); const playerId = normalizeParam(params.playerId); const basePlayer = playerId ? getPlayer(playerId) : undefined; const attendanceSummary = basePlayer ? attendance.getPlayerSummary(basePlayer.id) : undefined;
   const navigateOnce = useSingleNavigation();
   const [showMore, setShowMore] = useState(false);
   const latestRecord = basePlayer ? assessmentState.getLatestAssessment(basePlayer.id) : undefined; const latestFull = basePlayer ? assessmentState.getLatestFullAssessment(basePlayer.id) : undefined; const dynamicGoal = latestRecord?.developmentGoal; const dynamicSkills = latestFull?.skillRatings.map((item) => ({ key: item.skill, label: assessmentSkills.find((skill) => skill.key === item.skill)?.label ?? item.skill, rating: item.rating }));

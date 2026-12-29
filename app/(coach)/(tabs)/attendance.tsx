@@ -17,7 +17,6 @@ import { StickyCoachAction } from '@/components/coach/sticky-coach-action';
 import { useAcademyData } from '@/contexts/academy-data-context';
 import { useAttendanceData, useAttendanceDraft } from '@/contexts/attendance-context';
 import { getAttendanceSession, getDefaultAttendanceSessionForSquad, summarizeAttendance } from '@/data/attendance';
-import { getPlayerById, getPlayersBySquad } from '@/data/academy';
 import { coachLayout, coachTabBarMetrics, colors, layout, radius, spacing } from '@/design/tokens';
 import { AcademyPlayer } from '@/types/academy';
 import { AttendanceFilter, AttendanceStatus, PlayerAttendanceEntry } from '@/types/attendance';
@@ -27,6 +26,7 @@ interface NoteTarget { readonly entry: PlayerAttendanceEntry; readonly player: A
 type AttendanceConfirmation = 'leave' | 'mark-all' | 'reset' | 'incomplete' | null;
 
 export default function CoachAttendanceScreen() {
+  const { getPlayer, getSquadPlayers } = useAcademyData();
   const params = useLocalSearchParams<{ sessionId?: string | string[]; playerId?: string | string[] }>();
   const requestedSessionId = normalize(params.sessionId); const requestedPlayerId = normalize(params.playerId);
   const router = useRouter(); const listRef = useRef<FlatList<AcademyPlayer>>(null); const appliedRouteRef = useRef('');
@@ -36,12 +36,12 @@ export default function CoachAttendanceScreen() {
   const [query, setQuery] = useState(''); const [filter, setFilter] = useState<AttendanceFilter>('all'); const [noteTarget, setNoteTarget] = useState<NoteTarget | null>(null);
   const [editingSubmitted, setEditingSubmitted] = useState(false);
   const [confirmation, setConfirmation] = useState<AttendanceConfirmation>(null); const leaveActionRef = useRef<(() => void) | null>(null);
-  const requestedPlayer = requestedPlayerId ? getPlayerById(requestedPlayerId) : undefined; const focusedSessionId = requestedSessionId ?? (requestedPlayer ? getDefaultAttendanceSessionForSquad(requestedPlayer.squadId)?.id : undefined);
+  const requestedPlayer = requestedPlayerId ? getPlayer(requestedPlayerId) : undefined; const focusedSessionId = requestedSessionId ?? (requestedPlayer ? getDefaultAttendanceSessionForSquad(requestedPlayer.squadId)?.id : undefined);
   const selectedSession = getAttendanceSession(draft.selectedSessionId); const requestedSessionValid = !focusedSessionId || Boolean(getAttendanceSession(focusedSessionId)); const requestedPlayerValid = !requestedPlayerId || Boolean(requestedPlayer);
   const focusedPlayer = requestedPlayer?.squadId === selectedSession?.squadId ? requestedPlayer : undefined;
   const squad = selectedSession ? academy.squads.find((item) => item.id === selectedSession.squadId) : undefined;
   const entriesByPlayer = useMemo(() => new Map(draft.draftEntries.map((entry) => [entry.playerId, entry])), [draft.draftEntries]);
-  const roster = useMemo(() => selectedSession ? getPlayersBySquad(selectedSession.squadId) : [], [selectedSession]);
+  const roster = useMemo(() => selectedSession ? getSquadPlayers(selectedSession.squadId) : [], [getSquadPlayers, selectedSession]);
   const visiblePlayers = useMemo(() => roster.filter((player) => {
     const normalized = query.trim().toLowerCase(); const entry = entriesByPlayer.get(player.id);
     const matchesSearch = !normalized || player.name.toLowerCase().includes(normalized) || player.playerId.toLowerCase().includes(normalized) || String(player.jerseyNumber) === normalized;

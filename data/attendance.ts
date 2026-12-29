@@ -1,4 +1,4 @@
-import { getPlayersBySquad, sharedAcademyData } from '@/data/academy';
+import { getSeedSquadPlayers, sharedAcademyData } from '@/data/academy';
 import { demoConfig } from '@/config/demo';
 import { AttendanceSessionDefinition, AttendanceStatus, PlayerAttendanceEntry, SessionAttendance } from '@/types/attendance';
 
@@ -18,7 +18,7 @@ export function getDefaultAttendanceSessionForSquad(squadId: string) { return at
 
 function entriesForSquad(squadId: string, offset = 0): readonly PlayerAttendanceEntry[] {
   const statuses: readonly AttendanceStatus[] = [...Array.from({ length: 17 }, () => 'present' as const), 'absent', 'absent', 'late'];
-  return getPlayersBySquad(squadId).map((player, index) => ({ playerId: player.id, status: statuses[(index + offset) % statuses.length], markedAt: '2026-07-10T12:30:00.000Z' }));
+  return getSeedSquadPlayers(squadId).map((player, index) => ({ playerId: player.id, status: statuses[(index + offset) % statuses.length], markedAt: '2026-07-10T12:30:00.000Z' }));
 }
 
 function submittedRecord(sessionId: string, offset: number, savedAt: string): SessionAttendance {
@@ -33,18 +33,22 @@ export const initialSubmittedAttendance: readonly SessionAttendance[] = [
   submittedRecord('attendance-u15-08-jul', 2, '2026-07-08T20:08:00.000Z'),
 ];
 
+/** Lines saved entries up against the live squad roster. Players without an entry show as not marked. */
+export function alignEntriesToRoster(entries: readonly PlayerAttendanceEntry[], rosterIds: readonly string[]): readonly PlayerAttendanceEntry[] {
+  const byPlayer = new Map(entries.map((entry) => [entry.playerId, entry]));
+  return rosterIds.map((playerId) => byPlayer.get(playerId) ?? { playerId, status: 'not-marked' as const });
+}
+
+/** The starting draft for a session: its saved record, or the scripted marks for today's session, or blank. */
 export function createInitialDraft(sessionId: string, records: readonly SessionAttendance[]): readonly PlayerAttendanceEntry[] {
   const saved = records.find((record) => record.sessionId === sessionId && record.isSubmitted);
   if (saved) return saved.entries.map((entry) => ({ ...entry }));
   const session = getAttendanceSession(sessionId);
   if (!session) return [];
   if (session.id === sharedAcademyData.todaySession.id) {
-    return getPlayersBySquad(session.squadId).map((player) => {
-      const seed = sharedAcademyData.attendance.find((entry) => entry.sessionId === session.id && entry.playerId === player.id);
-      return { playerId: player.id, status: seed?.status ?? 'not-marked' };
-    });
+    return sharedAcademyData.attendance.filter((entry) => entry.sessionId === session.id).map((entry) => ({ playerId: entry.playerId, status: entry.status }));
   }
-  return getPlayersBySquad(session.squadId).map((player) => ({ playerId: player.id, status: 'not-marked' }));
+  return [];
 }
 
 export function summarizeAttendance(entries: readonly PlayerAttendanceEntry[]): import('@/types/attendance').AttendanceSummary {

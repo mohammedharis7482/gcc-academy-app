@@ -94,10 +94,14 @@ export const sharedAcademyData: SharedAcademyData = {
   ],
 };
 
-export function getPlayerById(id: string): AcademyPlayer | undefined { return sharedAcademyData.players.find((player) => player.id === id || player.playerId === id); }
-export function getPlayersBySquad(squadId: string): readonly AcademyPlayer[] { return sharedAcademyData.players.filter((player) => player.squadId === squadId); }
-export function getPlayersByCategory(category: AgeCategory): readonly AcademyPlayer[] { return sharedAcademyData.players.filter((player) => player.category === category); }
+/**
+ * Seed lookups. These read the starting dataset only, for building other seed
+ * records. Screens and contexts read the live roster from `useAcademyData()`,
+ * which includes members the Admin has enrolled, moved or edited.
+ */
+export function getSeedPlayer(id: string): AcademyPlayer | undefined { return sharedAcademyData.players.find((player) => player.id === id || player.playerId === id); }
+export function getSeedSquadPlayers(squadId: string): readonly AcademyPlayer[] { return sharedAcademyData.players.filter((player) => player.squadId === squadId); }
 export function searchPlayers(players: readonly AcademyPlayer[], query: string): readonly AcademyPlayer[] { const normalized = query.trim().toLowerCase(); if (!normalized) return players; return players.filter((player) => player.name.toLowerCase().includes(normalized) || player.playerId.toLowerCase().includes(normalized) || String(player.jerseyNumber) === normalized || player.position.toLowerCase().includes(normalized)); }
-export function getLatestPlayerAssessment(playerId: string) { const player = getPlayerById(playerId); return player ? sharedAcademyData.assessments.find((assessment) => assessment.playerId === player.id) : undefined; }
-export function getRecentPlayerFeedback(playerId: string) { const player = getPlayerById(playerId); return player ? sharedAcademyData.recentFeedback.filter((feedback) => feedback.playerId === player.id) : []; }
-export function getAssignedPlayerLessons(playerId: string): readonly LearningLesson[] { const player = getPlayerById(playerId); return player ? player.assignedLessonIds.flatMap((lessonId) => { const lesson = getLessonById(lessonId); return lesson ? [lesson] : []; }) : []; }
+export function getLatestPlayerAssessment(playerId: string) { const player = getSeedPlayer(playerId); return player ? sharedAcademyData.assessments.find((assessment) => assessment.playerId === player.id) : undefined; }
+export function getRecentPlayerFeedback(playerId: string) { const player = getSeedPlayer(playerId); return player ? sharedAcademyData.recentFeedback.filter((feedback) => feedback.playerId === player.id) : []; }
+export function getAssignedPlayerLessons(playerId: string): readonly LearningLesson[] { const player = getSeedPlayer(playerId); return player ? player.assignedLessonIds.flatMap((lessonId) => { const lesson = getLessonById(lessonId); return lesson ? [lesson] : []; }) : []; }

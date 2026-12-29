@@ -1,5 +1,4 @@
 import { attendanceSessions, initialSubmittedAttendance } from '@/data/attendance';
-import { getPlayersBySquad } from '@/data/academy';
 import { AttendanceStatus, AttendanceStoragePayload, PlayerAttendanceEntry, SessionAttendance } from '@/types/attendance';
 import { readStoredValueResult, storageKeys, writeStoredValue } from '@/utils/app-storage';
 
@@ -17,10 +16,9 @@ function isPayload(value: unknown): value is AttendanceStoragePayload {
 function sanitizeRecord(record: SessionAttendance): SessionAttendance | null {
   const session = attendanceSessions.find((item) => item.id === record.sessionId && item.squadId === record.squadId);
   if (!session) return null;
-  const players = getPlayersBySquad(session.squadId);
-  const entryMap = new Map(record.entries.filter((entry) => players.some((player) => player.id === entry.playerId)).map((entry) => [entry.playerId, entry]));
-  const entries = players.map((player) => entryMap.get(player.id) ?? { playerId: player.id, status: 'not-marked' as const });
-  return { ...record, date: session.date, startTime: session.startTime, endTime: session.endTime, coachId: session.coachId, entries, isSubmitted: true };
+  // Entries are kept as saved. They are lined up against the live squad roster when read,
+  // so a player enrolled or moved after this session simply shows as not marked.
+  return { ...record, date: session.date, startTime: session.startTime, endTime: session.endTime, coachId: session.coachId, isSubmitted: true };
 }
 
 export interface AttendanceLoadResult { readonly records: readonly SessionAttendance[]; readonly failed: boolean }
