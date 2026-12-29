@@ -16,7 +16,7 @@ have.
 | No API calls | No `fetch`, `axios`, or network client anywhere in the module |
 | No new libraries | Uses only the packages already in `package.json` |
 | No real auth | `services/mock-auth-service.ts` compares against local demo accounts |
-| Player and Coach behaviour unchanged | No Player or Coach screen was modified; the shared auth files gained an `admin` role but no existing branch changed |
+| One academy, not three apps | Admin records are the single source the Coach and Player modules read (Phase 0) |
 | Reuse design tokens and components | `@/design/tokens`, `components/common/*`, `components/states/*`, `components/profile/profile-shared`, and the shared `AdaptiveTabBar` |
 
 ## Authentication and role routing
@@ -50,7 +50,7 @@ The module follows the same Expo Router route-group style as `(auth)`, `(tabs)`,
 
 ```text
 app/(admin)/
-  _layout.tsx                 Stack + AdminDataProvider
+  _layout.tsx                 Stack (AdminDataProvider is in the root layout)
   (tabs)/
     _layout.tsx               Tabs with the shared AdaptiveTabBar
     index.tsx                 Overview
@@ -77,8 +77,8 @@ app/(admin)/
   support.tsx                 Admin support
 ```
 
-`app/(admin)/_layout.tsx` is a plain Stack wrapped in `AdminDataProvider`, mirroring
-`app/(coach)/_layout.tsx`. It holds no session logic — the root layout guards the whole group.
+`app/(admin)/_layout.tsx` is a plain Stack, mirroring `app/(coach)/_layout.tsx`. It holds no session
+logic or providers — the root layout guards the whole group and mounts `AdminDataProvider`.
 Detail pages are stack routes so they never appear in the bottom navigation.
 
 ## Demo accounts
@@ -95,10 +95,14 @@ All three are entered on the same Sign In screen. Player and Coach credentials l
 
 ## Data
 
-`data/admin.ts` derives the academy directory from the existing `sharedAcademyData` dataset, so the
-Admin roster, squads, and fee amounts stay consistent with what the Player and Coach modules show.
-Admin-only facts (enrolment status, guardians, billing periods, coaching staff, approvals, activity)
-are added on top.
+`data/admin.ts` builds the seed academy records from `sharedAcademyData` and adds the facts only the
+academy office holds (enrolment status, guardians, billing periods, coaching staff, approvals,
+activity). Named demo stories (`seedStories`) pin the records the seed activity and approvals
+describe.
+
+These records are the **single source for every role**. `AcademyDataProvider` derives the Coach
+roster and squads from them, and `useCurrentPlayerProfile()` builds the Player profile, Payments
+screen, Home payment card, and payment updates from them. See `docs/app-role-architecture.md`.
 
 | Concern | File |
 | --- | --- |
@@ -108,18 +112,20 @@ are added on top.
 | Local persistence | `utils/admin-storage.ts` (`samp.admin.operations`) |
 | Services | `services/admin-service.ts` |
 | State | `contexts/admin-data-context.tsx` |
-| Player feed bridge | `contexts/admin-announcements-context.tsx` (root layout) |
+| Player profile and payment updates | `services/player-profile-service.ts` |
 | Tokens | `design/tokens/admin.ts` (`adminLayout`, `adminTabBarMetrics`) |
 
 The admin session is **not** stored here. It lives under the shared `samp.auth.session` key with the
 Player and Coach sessions. `samp.admin.operations` holds only academy changes, so a logout clears the
 session while recorded payments, approvals, and enrolments survive.
 
-`clearDemoStorage` in `utils/app-storage.ts` calls `clearAdminStorage`, so the development-only
-Reset Demo Data action restores the Admin module to its seed state along with everything else.
+`useResetDemoData()` clears `samp.admin.operations` and the in-memory records, so the
+development-only Reset Demo Data action (Admin Settings or Player Settings) restores the Admin module
+to its seed state along with everything else.
 
-`AdminDataProvider` is mounted inside `app/(admin)/_layout.tsx` rather than the root layout, so the
-Player and Coach trees carry no extra providers.
+`AdminDataProvider` is mounted in the root layout because Coach and Player screens read the same
+records. Only Admin screens call its write actions. Saves are refused until stored records have
+loaded.
 
 ### Read model
 
@@ -129,7 +135,8 @@ consistent state to every screen:
 - a recorded payment marks its fee record paid and clears the member's outstanding balance
 - an approved enrolment request moves a trial member to active
 - an approved squad transfer moves the member, category, and monthly fee to the target squad
-- an approved fee concession reduces the current-period fee amount
+- an approved fee concession reduces the current-period fee while it is still due; a fee already
+  collected is never changed
 - a squad override changes the head coach, batch, ground, fee, or enrolment status
 - a member override replaces that member's name, age, position, plan, enrolment status, squad, and
   guardian; moving squad also resets the category and monthly fee
@@ -172,51 +179,28 @@ which is why those periods show as paid; July starts unpaid so the Pay action ha
 
 Records are stamped with the scripted demo date from `config/admin.ts`, never the device clock.
 
-## Announcements reach the Player Updates feed
+## Announcements and payment updates
 
-An Admin announcement is written into the shared Player Updates feed through a fourth sync channel,
-added alongside the three that already existed in `contexts/updates-context.tsx`:
+`AdminDataProvider` syncs one channel into the Player Updates feed, keyed by the
+`academy-record-update-` prefix in `contexts/updates-context.tsx`. It carries:
 
-| Channel | Id prefix |
-| --- | --- |
-| Coach assessments | `coach-assessment-update-` |
-| Coach training plans | `coach-training-update-` |
-| Coach operations | `coach-operation-update-` |
-| Admin announcements | `admin-announcement-update-` |
+- Admin announcements for the signed-in player's current squad
+- a payment reminder while the player's current fee is due, replaced by a Payment Recorded update
+  once the Admin records the payment
 
-Each channel replaces only the updates carrying its own prefix, so the four merge without
-overwriting one another or the seeded academy updates.
-
-### Where the bridge lives, and why
-
-`AdminAnnouncementsProvider` (`contexts/admin-announcements-context.tsx`) sits in the **root layout**,
-inside `UpdatesProvider`, not inside `(admin)`.
-
-That placement is deliberate. `AdminDataProvider` is mounted inside `app/(admin)/_layout.tsx`, which
-is unmounted whenever a player is signed in — and the player is the audience. Syncing from there
-alone would never reach them. The bridge mirrors `AcademyOperationsProvider`, which is in the root
-layout for exactly the same reason and carries Coach announcements the same way.
-
-The bridge reads `samp.admin.operations` on mount and whenever the signed-in account changes, and
-`AdminDataProvider` calls its `refresh()` after publishing, so a new announcement appears without an
-app restart. It holds no state that any Player or Coach screen consumes.
-
-CLAUDE.md §7 records this as a sanctioned exception: providers that must reach another role's screens
-mount in the root layout, and they hold no state the other roles' screens consume. This one is not a
-role provider — its audience is the Player feed, and the Announcement chain in CLAUDE.md §8
-("Author posts → audience targeting → recipients see it") cannot complete from inside `(admin)`.
-`AcademyOperationsProvider` is named in the same exception for the same reason.
+Each channel replaces only the updates carrying its own prefix, so it merges with the Coach channels
+and the seeded academy updates without overwriting them.
 
 ### Audience targeting
 
 | Audience | Reaches |
 | --- | --- |
 | `all-players` | Every player |
-| `selected-categories` | Only players whose own category is in `categoryIds` |
-| `coaches` | Nobody in the Player feed; stays in the Admin log |
+| `selected-categories` | Players whose current squad is in `categoryIds` |
+| `coaches` | Coaches: the latest one leads the Coach dashboard's Recent Activity; never players |
 
-The player's categories come from their `ProfileProvider` session (`categoryIds`), so a U13 player
-sees a U13-targeted announcement but not one aimed at U10 and U15.
+The player's squad comes from their member record, so a squad transfer changes which announcements
+they receive.
 
 The announcement form picks an `AcademyUpdateCategory` (General Notice, Match, Camp, Holiday,
 Schedule Change, Academy Event, Payment Reminder), which is the label the Player feed files it
@@ -248,28 +232,23 @@ update, and the read state persists under the existing `samp.updates.readState` 
 
 ## Shared files this module touches
 
-The Admin module is otherwise self-contained. These shared files carry the role wiring:
-
-| File | Change |
+| File | Role |
 | --- | --- |
-| `types/profile.ts` | `UserRole` gained `'admin'` |
-| `services/mock-auth-service.ts` | Admin demo account added beside player and coach |
+| `types/profile.ts` | `UserRole` includes `'admin'`; sessions carry `profileId` |
+| `services/mock-auth-service.ts` | Admin demo account beside player and coach |
 | `contexts/profile-context.tsx` | Stored-session validator accepts the `admin` role |
-| `app/_layout.tsx` | `Stack.Protected` branch for `(admin)` |
+| `app/_layout.tsx` | `Stack.Protected` branch for `(admin)`; `AdminDataProvider` in the shared provider stack |
 | `app/(auth)/sign-in.tsx` | Field label reads "Academy account ID"; the `__DEV__` hint lists the admin account |
-| `types/updates.ts` | New `sync-admin-announcement-updates` action |
-| `contexts/updates-context.tsx` | Fourth prefix-keyed sync channel for Admin announcements |
-| `app/_layout.tsx` | `AdminAnnouncementsProvider` mounted inside `UpdatesProvider` |
-
-No Player or Coach screen was modified. `contexts/updates-context.tsx` gained a fourth channel
-alongside its existing three; the three are untouched and each channel is isolated by id prefix.
+| `contexts/academy-data-context.tsx` | Derives the Coach roster and squads from the academy records |
+| `hooks/use-current-user.ts` | Player profile and current coach resolved from the academy records |
+| `contexts/updates-context.tsx` | `academy-record-update-` channel for announcements and payment updates |
 
 ## Known limitations
 
 - Admin announcements reach the Player Updates feed but are not delivered as push notifications;
   there is no notification transport in this build.
 - Attendance percentages and squad training data are read-only in the Admin module; attendance is
-  still owned by the Coach module.
+  still owned by the Coach module, and Coach-saved attendance does not yet update Admin reports.
 - Fee amounts, coach salaries, periods, and the academy timeline are fixed demo values from
   `config/admin.ts` and `data/admin.ts`.
 - Expenses and other income are always recorded against the current period; there is no back-dating,

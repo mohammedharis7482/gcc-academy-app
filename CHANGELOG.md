@@ -4,7 +4,16 @@ All notable frontend changes are documented here.
 
 ## [Unreleased]
 
-- Backend and production-service integration remain intentionally out of scope.
+### Phase 0: foundation
+
+- One shared set of academy records: Admin enrolments, edits, transfers, payments, and staff notices now reach the Coach and Player screens they affect.
+- Every screen follows the signed-in player or coach; no fixed demo player, squad, or coach remains in a screen.
+- Player profile, Payments, the Home payment card, and payment updates are built from the member's academy record.
+- Published schedules are the training sessions: coach-scheduled sessions take attendance and have session plans.
+- Seed data is consistent: one source per fact, and the demo stories match the derived records.
+- Saved data is protected from early taps and temporary storage errors; new records use the demo date; Reset Demo Data restores every module.
+- End-to-end browser checks for each cross-role chain in `scripts/e2e/`.
+- Backend and production-service integration remain out of scope until Phase 2.
 
 ## [1.0.0-rc.2] - 2026-07-16
 

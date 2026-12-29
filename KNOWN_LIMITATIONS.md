@@ -6,27 +6,29 @@ The RC2 build is a frontend demonstration. These limitations are intentional and
 
 - All records are typed demonstration data; there is no production database.
 - State persists only on the current device through AsyncStorage.
-- Player and Coach connections demonstrate the intended product flow but do not synchronize between two physical devices.
+- Player, Coach, and Admin connections work on one device; they do not synchronize between two physical devices.
 - Clearing app storage, uninstalling the app, or using Reset Demo Data removes local changes.
 - The fixed demonstration timeline is centred on 11 July 2026 so every role sees a repeatable scenario.
 
 ## Authentication and security
 
-- Authentication validates local demo credentials only.
+- Authentication validates local demo credentials only. Three demo accounts exist (one player, one coach, one admin); members enrolled by the Admin appear for coaches but cannot sign in until real authentication is built.
 - Password recovery, account provisioning, token refresh, and server-side authorization are not implemented.
 - The build must not be used with real player, guardian, payment, or medical data.
 
 ## Communication and media
 
 - Updates are generated locally; real push notifications are not sent.
-- Session playback is a thumbnail-based simulated experience, not production video streaming.
+- Session playback is a thumbnail-based simulated experience, not production video streaming. Coaches assign existing Academy Sessions; there is no Admin video upload yet.
 - Coach–parent messaging, comments, and social interactions are outside MVP scope.
 
 ## Payments and administration
 
 - Fees and receipts are mock records; there is no payment gateway or accounts integration.
 - Attendance notes and assessments are local frontend records.
-- Admin management, exports, reporting, and approval workflows are not included.
+- Admin management, approvals, finance, and on-screen reports are included; report exports are not.
+- Admin attendance percentages are demonstration values; attendance saved by coaches does not yet update Admin reports.
+- Home and Progress show the demo player's scripted history where no live records exist yet.
 
 ## Language and legal content
 

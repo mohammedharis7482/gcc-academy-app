@@ -4,14 +4,15 @@ This document describes the GCC Football Academy frontend MVP prepared for clien
 
 ## Shared application foundation
 
-- Role-based Player/Parent and Coach sign-in
+- One sign-in for Player/Parent, Coach, and Admin; every screen follows the signed-in account
 - Protected Expo Router route groups
 - Persistent mock session restoration and logout
 - Adaptive five-item bottom navigation for each role
 - Shared GCC colors, typography, cards, spacing, icons, and motion
 - Reusable loading, empty, error, information, and success states
 - Offline awareness while retaining locally stored content
-- Persistent Sessions progress, Updates read state, notification settings, attendance, assessments, and training plans
+- One shared set of academy records: an Admin change reaches the Coach and Player screens it affects
+- Persistent Sessions progress, Updates read state, notification settings, attendance, assessments, training plans, and Admin records
 - Safe dynamic-route not-found states
 
 ## Player/Parent
@@ -48,7 +49,7 @@ This document describes the GCC Football Academy frontend MVP prepared for clien
 ### Profile
 
 - Digital player identity, academy assignment, membership, and guardian summary
-- Fee details and payment history
+- Fee status and payment history from the academy's records, updated when the academy records a payment
 - Notification settings and language status
 - Support, academy information, privacy, and terms pages
 - Protected logout flow
@@ -80,10 +81,28 @@ This document describes the GCC Football Academy frontend MVP prepared for clien
 - Persistent publishing and feedback history
 - Connected Player Home, Progress, Sessions, and Updates results
 
-### Training
+### Schedule and training
 
-- Today’s session, drill timeline, focus areas, objectives, Session assignments, and coach notes
+- Publish, edit, cancel, and notify squad training sessions; players see them in their schedule and Updates
+- Every scheduled session can take attendance and has a session plan: drills, focus areas, objectives, Academy Sessions, and notes
 - Persistent completion state linked to the Coach dashboard and Player experience
+
+### Communication
+
+- Post updates to the coach's own squad, all their squads, or all players
+- Assign Academy Sessions to one player, several players, or the squad
+- Academy notices addressed to coaching staff appear in Recent Activity
+
+## Admin
+
+- Overview of members, coaches, squads, attendance, approvals, fee collection, and recent activity
+- Members: enrol, search, filter, view, and edit member and guardian details; enrolled members join the Coach roster
+- Coaches: add coaching staff, view workload and assignments
+- Squads: head coach, batch, ground, fee, and status; live rosters
+- Finance: fee collection by period, record payments, Money In, Money Out, other income, expenses, and coach salaries
+- Approvals: enrolments, squad transfers, fee concessions, and coach leave
+- Reports: money summary, spending by category, collection, capacity, and squad performance
+- Announcements to all players, selected squads, or coaching staff
 
 ## Deliberately excluded from this frontend MVP
 
@@ -92,7 +111,8 @@ This document describes the GCC Football Academy frontend MVP prepared for clien
 - Push notification delivery
 - Production video streaming
 - Coach–parent chat
-- Admin workflows
+- Admin video upload and library management
+- Report exports
 - QR, GPS, or biometric attendance
 - Full Malayalam localization
 

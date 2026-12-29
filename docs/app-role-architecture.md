@@ -48,44 +48,76 @@ other modules.
 
 ## Providers
 
-Role-specific providers mount inside their own group layout rather than the root layout, so the
-other roles carry no extra state. `AdminDataProvider` mounts in `app/(admin)/_layout.tsx`.
+All shared providers mount once in the root layout, in dependency order:
 
-There is one sanctioned exception, recorded in CLAUDE.md §7: a provider whose job is to reach
-**another** role's screens mounts in the root layout, because its own group is unmounted when that
-audience is signed in.
+```
+ProfileProvider          session (all roles), preferences
+UpdatesProvider          Player Updates feed, merged from the channels below
+LearningProvider         Academy Session catalogue and watch progress
+AdminDataProvider        academy records: members, guardians, squads, coaches, fees, money, approvals, announcements
+AcademyDataProvider      the live roster and squads, derived from the academy records
+AcademyOperationsProvider schedules (= training sessions), coach announcements, Session assignments
+AttendanceProvider       attendance sessions (derived from schedules) and saved attendance
+AssessmentProvider       coach feedback and assessments
+TrainingPlanProvider     a training plan for every scheduled session
+```
 
-| Provider | Carries | Why root |
+They sit at the root, not inside a role group, because the records are shared: the Admin writes a
+member and the Coach roster reads it; the Coach saves attendance and the Player reads it. Only one
+role group is mounted at a time, so a role's screens can only call the write actions that belong to
+that role.
+
+## Who is signed in
+
+A session carries `profileId`, the academy record behind the account (`player-…` or `coach-…`).
+Older stored sessions are migrated on restore. Screens never use a fixed player, squad, or coach ID:
+
+| Hook | Returns |
+| --- | --- |
+| `useCurrentPlayer()` | the signed-in player on the live roster, their squad, and its head coach |
+| `useCurrentPlayerProfile()` | identity, squad, guardian, membership, and fees, built from the member's academy record |
+| `useCurrentCoach()` | the signed-in coach and the squads they lead or assist |
+
+A squad transfer recorded by the Admin therefore changes what the player sees immediately.
+
+## One source for each fact
+
+| Fact | Source | Read by |
 | --- | --- | --- |
-| `AcademyOperationsProvider` | Coach announcements, schedules, session assignments → Player Updates | `(coach)` is unmounted while a player is signed in |
-| `AdminAnnouncementsProvider` | Admin announcements → Player Updates | `(admin)` is unmounted while a player is signed in |
+| Who is in which squad | `AdminDataProvider.members` | Coach roster, attendance, feedback, Player profile |
+| Fees and payments | `AdminDataProvider.feeRecords` (`fee-<member>-current`) | Admin finance, Player Payments, Home card, payment updates |
+| Guardian, plan, joining date | the member record | Admin member record, Player profile |
+| Coaches and squad assignments | `AdminDataProvider.coaches` / `squads` | Coach identity and squads, Player profile, session cards |
+| Training sessions | published schedules (`AcademyOperationsProvider`) | Player schedule, Coach attendance, training plans, assessments |
+| Seed starting data | `data/academy.ts` (players and squads), `data/admin.ts` (records) | seed builders only, via `getSeed*` helpers |
 
-Neither holds state that the other roles' screens consume.
-
-## Shared academy entities
-
-Typed Academy, Squad, Player, Coach, Training Session, Attendance Record, Skill Assessment, Coach
-Feedback, Session Reference, Academy Update, Fee Record, and Coach Task entities are defined once.
-`AcademyDataProvider` supplies stable read-only mock data to all three role foundations.
-
-The Admin directory in `data/admin.ts` derives its members, squads, and fee amounts from
-`sharedAcademyData`, so the three roles agree on the same facts rather than duplicating them.
+The named demo stories in `data/admin.ts` (`seedStories`) pin the records that the seed activity
+and approvals describe, so the activity log and the derived records agree.
 
 ## Cross-role writes
 
-A write in one module surfaces in the others through the shared contexts:
-
 | Write | Reaches |
 | --- | --- |
-| Coach publishes assessment, training plan, schedule, or announcement | Player Updates, via `AcademyOperationsProvider` / `AssessmentProvider` / `TrainingPlanProvider` |
-| Admin posts an announcement | Player Updates, via `AdminAnnouncementsProvider`, filtered by audience |
-| Admin records a fee payment | Member record, Finance, Money In, and Reports |
+| Admin enrols, edits, or transfers a member | Admin records, Coach roster and attendance, Player profile and squad-based content |
+| Admin records a fee payment | Finance, Money In, member record, Player Payments and Home, a Payment Recorded update |
 | Admin pays a coach salary | Coach salary status and Money Out |
-| Admin enrols or edits a member | Member list, member record, and squad roster |
+| Admin posts an announcement | Players in the targeted squads (Updates), or coaches (dashboard Recent Activity) for Coaches Only |
+| Coach publishes a schedule | Player schedule and Updates; the session can take attendance and has a training plan |
+| Coach saves attendance | Player attendance summary and history |
+| Coach publishes feedback or an assessment | the Player it is about: Home, Progress, Updates |
+| Coach assigns a Session | the targeted player or squad: Home, Sessions, Updates |
 
-`contexts/updates-context.tsx` merges four domain channels into the Player feed, each keyed by an id
+`contexts/updates-context.tsx` merges four channels into the Player feed, each keyed by an ID
 prefix (`coach-assessment-update-`, `coach-training-update-`, `coach-operation-update-`,
-`admin-announcement-update-`) so a sync in one channel never overwrites another.
+`academy-record-update-`) so a sync in one channel never overwrites another.
+
+## Persistence and the demo
+
+Every provider refuses or skips saves until its stored data has loaded, so an early tap cannot
+overwrite saved records. A failed storage read keeps the stored value; only readable but invalid
+data is cleared. New records are stamped on the demo date by `utils/demo-clock.ts`.
+`useResetDemoData()` restores every module, in storage and in memory; development builds offer it
+from Player Settings and Admin Settings.
 
 ## Logout and role switching
 

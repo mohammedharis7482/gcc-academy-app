@@ -78,7 +78,8 @@ modules.
 Tab bars:
 
 - Player — Home, Progress, Sessions, Updates, Profile
-- Coach — Dashboard, Players, Attendance, Training, Profile
+- Coach — Dashboard, Players, Attendance, Schedule, Profile (Training is a hidden tab route,
+  opened for a chosen session from Schedule)
 - Admin — Overview, Members, Coaches, Finance, Settings
 
 Do not change tab structure without approval. Detail screens are stack routes and
@@ -100,6 +101,9 @@ for all three roles. Never create a second auth context.
 - Session restore completes before routes render
 - Stored sessions are validated by `isStoredSession`; **add any new role there too**,
   or restored sessions are silently discarded on relaunch
+- A session carries `profileId`, the academy record behind the account. Screens resolve the
+  signed-in user with `useCurrentPlayer()`, `useCurrentPlayerProfile()`, or `useCurrentCoach()`
+  (`hooks/use-current-user.ts`). **Never hardcode a player, squad, or coach ID in a screen.**
 
 Demo accounts:
 
@@ -152,22 +156,24 @@ services/   read/derive logic (no network)
 contexts/   React state + persistence
 ```
 
-- `AcademyDataProvider` supplies shared read-only academy data to all roles
-- `AdminDataProvider` merges seed data with device-saved operations, so a recorded
-  payment updates Overview, Finance, Reports, the member record, and the squad
-  roster at once
-- Role-specific providers mount inside their own group layout, not the root layout
+- `AdminDataProvider` holds the **academy records**: members, guardians, squads,
+  coaches, fees, money, approvals, and announcements. It merges seed data with
+  device-saved operations and is the single source every role reads
+- `AcademyDataProvider` derives the live roster and squads from those records
+  (`getPlayer`, `getSquadPlayers`, `getCategoryPlayers`)
+- Published schedules (`AcademyOperationsProvider`) are the training sessions: the
+  Player schedule, Coach attendance, training plans, and assessments share their IDs
+- All shared providers mount once in the root layout, in dependency order. See
+  `docs/app-role-architecture.md`
 
-  Exception: providers that must reach another role's screens mount in the root
-  layout — `AcademyOperationsProvider` (coach → player updates) and
-  `AdminAnnouncementsProvider` (admin → player updates). They hold no state the
-  other roles' screens consume.
-
-Never duplicate a fact across datasets. Derive shared facts from
-`sharedAcademyData` so all three roles agree.
+Never duplicate a fact across datasets. The `getSeed*` helpers in `data/academy.ts`
+build seed records only; screens and contexts read the live data from the providers.
 
 Dates come from the scripted demo timeline in `config/demo.ts` (11 July 2026), not
-the device clock, so demo records stay inside the July 2026 billing period.
+the device clock. Stamp new records with `demoTimestamp()` from `utils/demo-clock.ts`.
+
+Saves must wait until stored data has loaded, and a failed read must never delete
+stored data. Any new provider with a reset must be added to `useResetDemoData()`.
 
 ---
 
@@ -220,6 +226,9 @@ npm run lint
 npx expo export --platform web
 ```
 
+For any change to a cross-module chain, also run the end-to-end checks in
+`scripts/e2e/` (see its README) against the exported web build.
+
 Never say "done" if code was written but not validated. Never mark a workflow
 complete without exercising it.
 
@@ -246,7 +255,9 @@ perf: reduce dashboard re-renders
 
 Never commit `.env`, secrets, API keys, keystores, or build artefacts.
 
-Tags: `pre-admin-frontend`, `v1.0.0-client-review`, `v1.0.1-client-review`.
+Tags: `pre-admin-frontend`, `v1.0.0-client-review`, `v1.0.1-client-review`,
+`v1.1.0-admin-frontend`, `v1.2.0-frontend-complete`. Each roadmap phase ends with a tag
+(see `docs/ROADMAP.md`).
 
 ---
 
@@ -270,18 +281,22 @@ Backend · real authentication · server-side authorization · database · payme
 gateway · push notifications · production video streaming · multi-device sync ·
 reports export · Malayalam localization · approved legal copy.
 
-Roadmap after the Admin frontend: data model → API and RBAC specification →
-backend foundation → integration → media and notifications → reports and polish →
-device QA and release.
+The full plan, from this frontend to the store release, is in `docs/ROADMAP.md`:
+stabilise → specification → Supabase backend → connect the app → live modules →
+media and notifications → payments → content → device QA and release.
 
 ---
 
 ## 14. Known gaps
 
-- `README.md` and `docs/DEMO_CREDENTIALS.md` still list only two demo accounts
-- `docs/app-role-architecture.md` still describes two roles
-- `clearDemoStorage` in `utils/app-storage.ts` does not clear
-  `samp.admin.operations` (Admin has its own `clearAdminStorage`)
+- Session video chain starts at Coach assignment: there is no Admin video upload or
+  library yet (planned with media in Phase 5)
+- Home and Progress fall back to Ayaan's scripted history (`homeDashboardMock`,
+  `progressDashboardMock`) where a player has no live records yet
+- Only three demo accounts can sign in. Members enrolled by the Admin appear for
+  coaches but cannot sign in until real authentication (Phase 3)
+- Admin attendance percentages come from seed data; Coach-saved attendance does not
+  yet update Admin reports
 - Attendance is owned by the Coach module; Admin reads it only
 
 ---
