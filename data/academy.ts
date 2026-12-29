@@ -2,7 +2,8 @@ import { demoConfig } from '@/config/demo';
 import { getLessonById, learningLessons } from '@/data/learning';
 import { latestAssessmentId, progressFeedbackDetails } from '@/data/progress-details';
 import { progressDashboardMock } from '@/data/progress';
-import { AcademyPlayer, AgeCategory, AttendanceMark, DominantFoot, PlayerPosition, SharedAcademyData } from '@/types/academy';
+import { latestAcademyUpdate } from '@/data/updates';
+import { AcademyPlayer, AgeCategory, AttendanceMark, DominantFoot, PlayerPosition, SharedAcademyData, SquadSummary } from '@/types/academy';
 import { LearningLesson } from '@/types/learning';
 
 const namesByCategory: Readonly<Record<AgeCategory, readonly string[]>> = {
@@ -61,31 +62,36 @@ function buildPlayer(name: string, index: number, category: AgeCategory): Academ
   };
 }
 
+const seedSquads: readonly SquadSummary[] = [
+  { id: 'u10', name: 'U10 Foundation Squad', ageCategory: 'U10', playerCount: 20, batch: 'Morning Batch', trainingDays: ['Wednesday', 'Friday', 'Sunday'], headCoachId: 'coach-junaid', assistantCoachIds: ['coach-niyas'] },
+  { id: 'u13', name: demoConfig.player.category, ageCategory: 'U13', playerCount: 20, batch: 'Evening Batch', trainingDays: ['Tuesday', 'Thursday', 'Saturday'], headCoachId: 'coach-sandeep', assistantCoachIds: ['coach-junaid', 'coach-ashil', 'coach-nithin'] },
+  { id: 'u15', name: 'U15 Performance Squad', ageCategory: 'U15', playerCount: 20, batch: 'Evening Batch', trainingDays: ['Monday', 'Wednesday', 'Saturday'], headCoachId: 'coach-ramshad', assistantCoachIds: ['coach-niyas', 'coach-nithin'] },
+];
+const headCoachOf = (squadId: string) => seedSquads.find((squad) => squad.id === squadId)?.headCoachId ?? 'coach-sandeep';
+/** Seed feedback names its coach; this maps the name to the coach record. */
+const coachIdByName: Readonly<Record<string, string>> = { Sandeep: 'coach-sandeep', Junaid: 'coach-junaid', Ramshad: 'coach-ramshad', Ashil: 'coach-ashil', Nithin: 'coach-nithin', Niyas: 'coach-niyas' };
+
 const academyPlayers = (Object.keys(namesByCategory) as AgeCategory[]).flatMap((category) => namesByCategory[category].map((name, index) => buildPlayer(name, index, category)));
 const latestFeedback = academyPlayers.map((player) => {
   const ayaanFeedback = player.id === 'player-ayaan' ? progressFeedbackDetails[0] : undefined;
-  return { id: player.latestFeedbackId ?? `feedback-${player.id}`, playerId: player.id, playerName: player.name, coachId: 'coach-sandeep', focus: ayaanFeedback?.focus ?? player.focus, updatedAt: 'Updated today', date: ayaanFeedback?.date ?? demoConfig.timeline.latestAssessmentDate, comment: ayaanFeedback?.message ?? `Good effort in training. Keep working on ${player.focus.toLowerCase()}.` };
+  return { id: player.latestFeedbackId ?? `feedback-${player.id}`, playerId: player.id, playerName: player.name, coachId: ayaanFeedback ? coachIdByName[ayaanFeedback.coachName] ?? headCoachOf(player.squadId) : headCoachOf(player.squadId), focus: ayaanFeedback?.focus ?? player.focus, updatedAt: 'Updated today', date: ayaanFeedback?.date ?? demoConfig.timeline.latestAssessmentDate, comment: ayaanFeedback?.message ?? `Good effort in training. Keep working on ${player.focus.toLowerCase()}.` };
 });
 const historicalFeedback = academyPlayers.flatMap((player, playerIndex) => {
-  if (player.id === 'player-ayaan') return progressFeedbackDetails.slice(1).map((feedback) => ({ id: feedback.id, playerId: player.id, playerName: player.name, coachId: 'coach-sandeep', focus: feedback.focus, updatedAt: `Updated ${feedback.date.replace(' 2026', '')}`, date: feedback.date, comment: feedback.message }));
-  return [{ id: `feedback-${player.id}-previous`, playerId: player.id, playerName: player.name, coachId: 'coach-sandeep', focus: player.skills[(playerIndex + 1) % player.skills.length].label, updatedAt: 'Updated 24 June', date: '24 June 2026', comment: 'Positive attitude and improved decision-making during small-sided games.' }];
+  if (player.id === 'player-ayaan') return progressFeedbackDetails.slice(1).map((feedback) => ({ id: feedback.id, playerId: player.id, playerName: player.name, coachId: coachIdByName[feedback.coachName] ?? headCoachOf(player.squadId), focus: feedback.focus, updatedAt: `Updated ${feedback.date.replace(' 2026', '')}`, date: feedback.date, comment: feedback.message }));
+  return [{ id: `feedback-${player.id}-previous`, playerId: player.id, playerName: player.name, coachId: headCoachOf(player.squadId), focus: player.skills[(playerIndex + 1) % player.skills.length].label, updatedAt: 'Updated 24 June', date: '24 June 2026', comment: 'Positive attitude and improved decision-making during small-sided games.' }];
 });
 
 export const sharedAcademyData: SharedAcademyData = {
   academy: { id: 'gcc-chalissery', name: 'GCC Chalissery Football Academy', shortName: 'GCC Chalissery' },
   coach: { id: 'coach-sandeep', name: 'Sandeep', roleTitle: 'Technical Coach', academyId: 'gcc-chalissery', assignedSquadIds: ['u13'], phoneMasked: '+91 98XXXXXX10' },
-  squads: [
-    { id: 'u10', name: 'U10 Foundation Squad', ageCategory: 'U10', playerCount: 20, batch: 'Morning Batch', trainingDays: ['Wednesday', 'Friday', 'Sunday'], headCoachId: 'coach-junaid', assistantCoachIds: [] },
-    { id: 'u13', name: demoConfig.player.category, ageCategory: 'U13', playerCount: 20, batch: 'Evening Batch', trainingDays: ['Tuesday', 'Thursday', 'Saturday'], headCoachId: 'coach-sandeep', assistantCoachIds: ['coach-junaid', 'coach-ashil'] },
-    { id: 'u15', name: 'U15 Performance Squad', ageCategory: 'U15', playerCount: 20, batch: 'Evening Batch', trainingDays: ['Monday', 'Wednesday', 'Saturday'], headCoachId: 'coach-ramshad', assistantCoachIds: [] },
-  ],
+  squads: seedSquads,
   players: academyPlayers,
   todaySession: { id: 'training-1', squadId: 'u13', date: demoConfig.timeline.currentDateLabel, shortDate: demoConfig.timeline.currentDateShort, time: demoConfig.timeline.currentSessionTime, ground: demoConfig.academy.primaryTrainingGround, coachId: 'coach-sandeep', focus: 'First touch and passing', status: 'upcoming', countdown: demoConfig.timeline.currentSessionCountdown },
   attendance: academyPlayers.map((player) => ({ playerId: player.id, sessionId: 'training-1', status: player.sessionStatus })),
-  assessments: academyPlayers.map((player) => ({ id: player.latestAssessmentId ?? `assessment-${player.id}`, playerId: player.id, coachId: 'coach-sandeep', rating: player.latestRating, focus: player.focus, period: 'July 2026', strength: player.skills.reduce((best, skill) => skill.rating > best.rating ? skill : best).label, improvementArea: player.focus, updatedAt: demoConfig.timeline.latestAssessmentDate })),
+  assessments: academyPlayers.map((player) => ({ id: player.latestAssessmentId ?? `assessment-${player.id}`, playerId: player.id, coachId: headCoachOf(player.squadId), rating: player.latestRating, focus: player.focus, period: 'July 2026', strength: player.skills.reduce((best, skill) => skill.rating > best.rating ? skill : best).label, improvementArea: player.focus, updatedAt: demoConfig.timeline.latestAssessmentDate })),
   recentFeedback: [...latestFeedback, ...historicalFeedback],
   assignedLessons: learningLessons.map((lesson) => ({ id: lesson.id, title: lesson.title, assignedPlayerIds: academyPlayers.filter((player) => player.assignedLessonIds.includes(lesson.id)).map((player) => player.id) })),
-  latestUpdate: { id: 'weekend-training-time-updated', title: 'Weekend Training Time Updated', summary: 'Saturday’s U13 session starts at 4:30 PM.', publishedAt: '2 hours ago' },
+  latestUpdate: latestAcademyUpdate,
   tasks: [
     { id: 'complete-attendance', type: 'attendance', title: 'Complete U13 attendance', supportingText: '19 of 20 players marked', status: 'pending', targetTab: 'attendance' },
     { id: 'add-feedback', type: 'assessment', title: 'Add feedback for 4 players', supportingText: 'Post-session development notes', status: 'pending', targetTab: 'players' },

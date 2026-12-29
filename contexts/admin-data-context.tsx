@@ -149,7 +149,7 @@ export function AdminDataProvider({ children }: { readonly children: ReactNode }
     const payments = new Map(operations.payments.map((payment) => [payment.feeId, payment]));
     const created = operations.enrolments.map<AdminFeeRecord>((member) => ({ id: `fee-${member.id}-current`, memberId: member.id, memberName: member.name, playerId: member.playerId, squadId: member.squadId, squadName: member.squadName, period: currentPeriod, amount: member.monthlyFee, status: 'pending', dueDate: member.feeDueDate }));
     return [...created, ...directory.feeRecords].map((record) => {
-      const concession = record.period === currentPeriod ? concessions.get(record.memberId) ?? 0 : 0;
+      const concession = record.period === currentPeriod && record.status !== 'paid' ? concessions.get(record.memberId) ?? 0 : 0;
       const amount = Math.max(0, record.amount - concession);
       const payment = payments.get(record.id);
       return payment ? { ...record, amount, status: 'paid' as const, paidOn: payment.recordedOn, method: payment.method, reference: payment.reference } : { ...record, amount };

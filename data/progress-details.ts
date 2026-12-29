@@ -42,7 +42,7 @@ export const playerAssessments: readonly PlayerAssessment[] = [
 
 export const progressFeedbackDetails: readonly FeedbackDetail[] = [
   { id: 'feedback-jul', date: demoConfig.timeline.latestAssessmentDate, coachName: 'Sandeep', coachRole: 'Technical Coach', message: 'Good improvement in first touch and passing. Continue practising with your weaker foot.', focus: 'Weak-foot passing', assessmentId: latestAssessmentId, recommendedLessonId: 'weak-foot-passing-drill' },
-  { id: 'feedback-jun', date: '24 June 2026', coachName: 'Ramshad', coachRole: 'Technical Coach', message: 'Good energy in transition. Keep scanning before the ball arrives.', focus: 'Awareness before receiving', assessmentId: 'assessment-june-2026', recommendedLessonId: 'passing-under-pressure' },
+  { id: 'feedback-jun', date: '24 June 2026', coachName: 'Ramshad', coachRole: 'Performance Coach', message: 'Good energy in transition. Keep scanning before the ball arrives.', focus: 'Awareness before receiving', assessmentId: 'assessment-june-2026', recommendedLessonId: 'passing-under-pressure' },
   { id: 'feedback-jun-2', date: '10 June 2026', coachName: 'Sandeep', coachRole: 'Technical Coach', message: 'Strong improvement in close control during small-sided games.', focus: 'Protecting the ball', assessmentId: 'assessment-june-2026', recommendedLessonId: 'ball-control-basics' },
 ];
 

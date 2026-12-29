@@ -1,5 +1,6 @@
 import { adminDemoConfig } from '@/config/admin';
 import { demoConfig } from '@/config/demo';
+import { academySupportContact } from '@/config/academy';
 import { sharedAcademyData } from '@/data/academy';
 import { AcademyPlayer, AgeCategory } from '@/types/academy';
 import { AdminAcademyProfile, AdminActivityEntry, AdminApproval, AdminCoach, AdminCoachSalary, AdminCollectionSummary, AdminDirectory, AdminExpense, AdminExpenseBreakdownRow, AdminFeeRecord, AdminFeeStatus, AdminIncome, AdminMember, AdminMoneySummary, AdminOverview, AdminSquad, AdminSquadReport, EnrolmentStatus, ExpenseCategory } from '@/types/admin';
@@ -8,7 +9,21 @@ const guardianFirstNames = ['Mohammed', 'Suresh', 'Ranjith', 'Fathima', 'Anil', 
 const relationships = ['Father', 'Mother', 'Father', 'Guardian', 'Mother'] as const;
 const enrolmentPlans = ['Annual Development', 'Quarterly Development', 'Monthly Foundation'] as const;
 
+/**
+ * Named demo stories. The Admin activity and approval seeds describe these players,
+ * so their records are pinned to match: Ayaan's July fee is pending, Farhan paid
+ * July this morning, Mazin's fee awaits a concession, and Noel is on trial.
+ */
+const seedStories: Readonly<Record<string, { readonly enrolment?: EnrolmentStatus; readonly fee?: AdminFeeStatus; readonly paidOn?: string; readonly reference?: string }>> = {
+  'player-ayaan': { fee: 'pending' },
+  'player-u13-02': { fee: 'paid', paidOn: '11 July 2026', reference: 'GCCP-7102' },
+  'player-u13-20': { fee: 'pending' },
+  'player-u10-19': { enrolment: 'trial' },
+};
+
 function enrolmentForIndex(index: number, player: AcademyPlayer): EnrolmentStatus {
+  const story = seedStories[player.id]?.enrolment;
+  if (story) return story;
   if (player.membershipStatus === 'inactive') return 'left';
   if (player.membershipStatus === 'paused') return 'paused';
   if (index % 19 === 5) return 'trial';
@@ -30,8 +45,8 @@ function stableBucket(value: string) {
 
 function feeStatusFor(player: AcademyPlayer, enrolment: EnrolmentStatus): AdminFeeStatus {
   if (enrolment === 'left') return 'paid';
-  // Ayaan keeps the pending July fee the Player module already demonstrates.
-  if (player.id === 'player-ayaan') return 'pending';
+  const story = seedStories[player.id]?.fee;
+  if (story) return story;
   const bucket = stableBucket(player.id);
   if (bucket < 10) return 'overdue';
   if (bucket < 28) return 'pending';
@@ -92,7 +107,7 @@ function buildFeeRecords(members: readonly AdminMember[]): readonly AdminFeeReco
       id: `fee-${member.id}-current`, memberId: member.id, memberName: member.name, playerId: member.playerId,
       squadId: member.squadId, squadName: member.squadName, period: adminDemoConfig.billing.currentPeriod,
       amount: member.monthlyFee, status: member.feeStatus, dueDate: member.feeDueDate,
-      ...(member.feeStatus === 'paid' ? { paidOn: '5 July 2026', method: 'Bank Transfer' as const, reference: `GCCP-${7000 + index}` } : {}),
+      ...(member.feeStatus === 'paid' ? { paidOn: seedStories[member.id]?.paidOn ?? '5 July 2026', method: 'Bank Transfer' as const, reference: seedStories[member.id]?.reference ?? `GCCP-${7000 + index}` } : {}),
     };
     const history = historyPeriods.map<AdminFeeRecord>((period, periodIndex) => ({
       id: `fee-${member.id}-${period.split(' ')[0].toLowerCase()}`, memberId: member.id, memberName: member.name, playerId: member.playerId,
@@ -109,6 +124,7 @@ const seedCoaches: readonly AdminCoach[] = [
   { id: 'coach-junaid', name: 'Junaid', roleTitle: 'Foundation Coach', engagement: 'Full-time', availability: 'available', squadIds: ['u10', 'u13'], phoneMasked: '+91 97XXXXXX44', email: 'junaid@gccacademy.in', certification: 'AIFF D Licence', joinedOn: '3 June 2022', sessionsThisMonth: 16, monthlySalary: 14000, source: 'seed' },
   { id: 'coach-ramshad', name: 'Ramshad', roleTitle: 'Performance Coach', engagement: 'Full-time', availability: 'available', squadIds: ['u15'], phoneMasked: '+91 95XXXXXX21', email: 'ramshad@gccacademy.in', certification: 'AIFF C Licence', joinedOn: '20 August 2021', sessionsThisMonth: 13, monthlySalary: 15000, source: 'seed' },
   { id: 'coach-ashil', name: 'Ashil', roleTitle: 'Assistant Coach', engagement: 'Part-time', availability: 'available', squadIds: ['u13'], phoneMasked: '+91 99XXXXXX07', email: 'ashil@gccacademy.in', certification: 'Grassroots Leader', joinedOn: '14 February 2024', sessionsThisMonth: 8, monthlySalary: 7000, source: 'seed' },
+  { id: 'coach-niyas', name: 'Niyas', roleTitle: 'Fitness Coach', engagement: 'Part-time', availability: 'available', squadIds: ['u10', 'u15'], phoneMasked: '+91 94XXXXXX38', email: 'niyas@gccacademy.in', certification: 'Strength & Conditioning Level 1', joinedOn: '3 March 2025', sessionsThisMonth: 6, monthlySalary: 7000, source: 'seed' },
   { id: 'coach-nithin', name: 'Nithin', roleTitle: 'Goalkeeping Coach', engagement: 'Guest', availability: 'on-leave', squadIds: ['u13', 'u15'], phoneMasked: '+91 90XXXXXX63', email: 'nithin@gccacademy.in', certification: 'Goalkeeping Level 1', joinedOn: '9 September 2025', sessionsThisMonth: 4, monthlySalary: 4000, source: 'seed' },
 ];
 
@@ -191,14 +207,14 @@ const seedIncomes: readonly AdminIncome[] = [
 const seedApprovals: readonly AdminApproval[] = [
   { id: 'approval-enrolment-noel', kind: 'enrolment', title: 'Confirm U10 enrolment', summary: 'Noel James has completed the two-week trial and requests a full Foundation membership.', requestedBy: 'Coach Junaid', requestedOn: '10 July 2026', memberId: 'player-u10-19', amount: monthlyFeeFor('U10') },
   { id: 'approval-transfer-gokul', kind: 'squad-transfer', title: 'Squad transfer to U15', summary: 'Gokul Das is above the U13 age band from August and should move to the Performance Squad.', requestedBy: 'Coach Sandeep', requestedOn: '9 July 2026', memberId: 'player-u13-17', targetSquadId: 'u15' },
-  { id: 'approval-concession-mazin', kind: 'fee-concession', title: 'Sibling fee concession', summary: 'A 20% sibling concession has been requested for the July billing cycle.', requestedBy: 'Front desk', requestedOn: '8 July 2026', memberId: 'player-u13-20', amount: 240 },
+  { id: 'approval-concession-mazin', kind: 'fee-concession', title: 'Sibling fee concession', summary: 'A 20% sibling concession has been requested for the July billing cycle.', requestedBy: 'Front desk', requestedOn: '8 July 2026', memberId: 'player-u13-20', amount: Math.round(monthlyFeeFor('U13') * 0.2) },
   { id: 'approval-leave-nithin', kind: 'coach-leave', title: 'Coach leave request', summary: 'Nithin has requested leave from 18 to 26 July; goalkeeping cover is required for U13 and U15.', requestedBy: 'Coach Nithin', requestedOn: '7 July 2026' },
 ];
 
 const seedActivity: readonly AdminActivityEntry[] = [
   { id: 'activity-payment-farhan', kind: 'payment', title: 'Fee payment recorded', summary: 'Farhan Ali · July 2026 · ₹1,200 by bank transfer.', at: 'Today, 9:40 AM' },
   { id: 'activity-announcement-holiday', kind: 'announcement', title: 'Academy announcement published', summary: 'Ground maintenance notice sent to all squads.', at: 'Yesterday, 6:15 PM' },
-  { id: 'activity-enrolment-aarav', kind: 'enrolment', title: 'New member enrolled', summary: 'Aarav B. joined the U10 Foundation Squad.', at: 'Yesterday, 11:02 AM' },
+  { id: 'activity-enrolment-noel', kind: 'enrolment', title: 'Trial member added', summary: 'Noel James started a two-week trial with the U10 Foundation Squad.', at: '26 June 2026' },
   { id: 'activity-coach-ashil', kind: 'coach', title: 'Coach assignment updated', summary: 'Ashil added as assistant coach for the U13 squad.', at: '9 July 2026' },
   { id: 'activity-squad-u15', kind: 'squad', title: 'Squad schedule changed', summary: 'U15 Performance Squad moved to the evening batch.', at: '8 July 2026' },
 ];
@@ -210,8 +226,8 @@ export const adminAcademyProfile: AdminAcademyProfile = {
   registrationId: 'GCC/KL/2021/0184',
   establishedYear: 2021,
   address: 'Chalissery, Palakkad, Kerala 679536',
-  phone: '+91 95392 67730',
-  email: 'info@gccacademy.in',
+  phone: academySupportContact.phone,
+  email: academySupportContact.email,
   grounds: [demoConfig.academy.primaryTrainingGround, 'Chalissery Turf Arena'],
 };
 

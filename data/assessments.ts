@@ -41,7 +41,9 @@ const allRatings = (values: readonly SkillRatingValue[]) => assessmentSkills.map
 function seeded(playerId: string | undefined, input: Omit<CoachAssessment, 'playerId' | 'squadId' | 'coachId' | 'status' | 'source'>): CoachAssessment | null {
   const player = playerId ? getSeedPlayer(playerId) : undefined;
   if (!player) return null;
-  return { ...input, playerId: player.id, squadId: player.squadId, coachId: 'coach-sandeep', status: 'published', source: 'seed' };
+  // Featured seed reviews are written by the player's head coach.
+  const coachId = sharedAcademyData.squads.find((squad) => squad.id === player.squadId)?.headCoachId ?? 'coach-sandeep';
+  return { ...input, playerId: player.id, squadId: player.squadId, coachId, status: 'published', source: 'seed' };
 }
 
 const featuredSeedAssessments: readonly CoachAssessment[] = [

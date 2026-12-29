@@ -17,3 +17,8 @@ export const academyUpdates: readonly AcademyCommunicationUpdate[] = [
 export function getUpdateById(id: string, updates: readonly AcademyCommunicationUpdate[] = academyUpdates) {
   return updates.find((update) => update.id === id);
 }
+
+/** The newest academy-wide update. Home and the Coach dashboard read it from here. */
+const weekendUpdate = academyUpdates.find((update) => update.id === 'weekend-training-time-updated');
+if (!weekendUpdate) throw new Error('Missing seed update weekend-training-time-updated');
+export const latestAcademyUpdate = { id: weekendUpdate.id, title: weekendUpdate.title, summary: weekendUpdate.preview, publishedAt: weekendUpdate.relativeTime } as const;
