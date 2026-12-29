@@ -1,4 +1,4 @@
-import { createContext, ReactNode, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { createContext, ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 
 import { getLessonById, learningLessons } from '@/data/learning';
 import { learningService } from '@/services/learning-service';
@@ -40,12 +40,16 @@ export function LearningProvider({ children }: { children: ReactNode }) {
   const [lessons, setLessons] = useState<readonly LearningLesson[]>([]);
   const [progress, setProgress] = useState(initialProgress);
   const [loadState, setLoadState] = useState<LearningLoadState>('loading');
+  // Progress is written only after stored progress has loaded, so an early tap cannot overwrite it.
+  const loadedRef = useRef(false);
+  const persist = useCallback((next: typeof initialProgress) => { if (loadedRef.current) void writeStoredValue(storageKeys.learnProgress, next); }, []);
   const loadLessons = useCallback(async () => {
     setLoadState('loading');
     try {
       const [loadedLessons, storedProgress] = await Promise.all([learningService.getLessons(), readStoredValue(storageKeys.learnProgress, isStoredProgress)]);
       setLessons(loadedLessons);
       setProgress(sanitizeProgress(storedProgress));
+      loadedRef.current = true;
       setLoadState('ready');
     } catch {
       setLoadState('error');
@@ -57,18 +61,18 @@ export function LearningProvider({ children }: { children: ReactNode }) {
     const lesson = getLessonById(lessonId);
     if (!lesson) return current;
     const next = { ...current, [lessonId]: { watchedMinutes: lesson.durationMinutes, status: 'completed' as const, completedDate: 'Today' } };
-    void writeStoredValue(storageKeys.learnProgress, next);
+    persist(next);
     return next;
-  }), []);
+  }), [persist]);
   const advanceLesson = useCallback((lessonId: string) => setProgress((current) => {
     const lesson = getLessonById(lessonId);
     if (!lesson) return current;
     const previous = current[lessonId] ?? { watchedMinutes: 0, status: 'not-started' as const };
     const watchedMinutes = Math.min(previous.watchedMinutes + 1, lesson.durationMinutes);
     const next = { ...current, [lessonId]: { watchedMinutes, status: watchedMinutes === lesson.durationMinutes ? 'completed' as const : 'in-progress' as const, completedDate: watchedMinutes === lesson.durationMinutes ? 'Today' : undefined } };
-    void writeStoredValue(storageKeys.learnProgress, next);
+    persist(next);
     return next;
-  }), []);
+  }), [persist]);
   const resetProgress = useCallback(() => { setProgress(initialProgress); void writeStoredValue(storageKeys.learnProgress, initialProgress); }, []);
   const retry = useCallback(() => { void loadLessons(); }, [loadLessons]);
   const value = useMemo(() => ({ lessons, loadState, getProgress, markComplete, advanceLesson, resetProgress, retry }), [advanceLesson, getProgress, lessons, loadState, markComplete, resetProgress, retry]);

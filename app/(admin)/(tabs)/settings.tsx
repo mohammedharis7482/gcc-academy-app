@@ -4,6 +4,7 @@ import { useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { AdminPageHeader } from '@/components/admin/admin-header';
+import { AppButton } from '@/components/common/app-button';
 import { AppConfirmationDialog } from '@/components/common/app-confirmation-dialog';
 import { AppScreen } from '@/components/common/app-screen';
 import { AppText } from '@/components/common/app-text';
@@ -11,11 +12,14 @@ import { BrandLogo } from '@/components/common/brand-logo';
 import { InfoRow, ProfileMenuItem, ProfileSection, SurfaceCard } from '@/components/profile/profile-shared';
 import { ProfileSkeleton } from '@/components/profile/profile-states';
 import { ContentState } from '@/components/states/content-state';
+import { useToast } from '@/components/states/success-toast';
 import { adminDemoConfig } from '@/config/admin';
+import { demoConfig } from '@/config/demo';
 import { useAdminData } from '@/contexts/admin-data-context';
 import { useProfile } from '@/contexts/profile-context';
 import { adminLayout, adminTabBarMetrics } from '@/design/tokens/admin';
 import { colors, radius, shadows, spacing } from '@/design/tokens';
+import { useResetDemoData } from '@/hooks/use-reset-demo-data';
 import { useSingleNavigation } from '@/hooks/use-single-navigation';
 import { initialsOf } from '@/utils/admin-display';
 
@@ -25,6 +29,8 @@ export default function AdminSettingsScreen() {
   const router = useRouter();
   const navigateOnce = useSingleNavigation();
   const [logoutVisible, setLogoutVisible] = useState(false);
+  const [resetVisible, setResetVisible] = useState(false); const { resetDemo: resetAll, resetting } = useResetDemoData(); const { showSuccess } = useToast();
+  const resetDemo = async () => { await resetAll(); setResetVisible(false); showSuccess('Demo data reset', 'Every module is back to the demo starting state.'); };
   const [logoutPending, setLogoutPending] = useState(false);
   const logoutPendingRef = useRef(false);
 
@@ -49,13 +55,17 @@ export default function AdminSettingsScreen() {
 
       <ProfileSection title="Account"><SurfaceCard><ProfileMenuItem testID="admin-settings-support" icon="lifebuoy" label="Help and support" supportingText="Contact the academy team" onPress={() => navigateOnce(() => router.push('/(admin)/support'))} /><ProfileMenuItem testID="admin-logout" icon="logout" label="Logout" supportingText="Sign out of this admin account" destructive onPress={() => setLogoutVisible(true)} /></SurfaceCard></ProfileSection>
 
+      {demoConfig.resetEnabled ? <ProfileSection title="Developer Demo"><View style={styles.demo}><AppText variant="bodySmall" color={colors.neutral.textSecondary}>Restore every module (Admin records, Coach schedules and attendance, Player progress and updates) to the demo starting state without signing out.</AppText><AppButton testID="admin-reset-demo-data" label="Reset demo data" variant="secondary" onPress={() => setResetVisible(true)} accessibilityLabel="Reset frontend demo data" /></View></ProfileSection> : null}
+
       <View style={styles.footer}><AppText variant="caption" color={colors.neutral.textMuted} style={styles.center}>Admin module · frontend demo build</AppText><AppText variant="caption" color={colors.neutral.textMuted} style={styles.center}>All academy records shown here are demonstration data stored on this device.</AppText></View>
     </View>
+    <AppConfirmationDialog visible={resetVisible} icon="restore-alert" title="Reset demo data?" description="Admin records, Coach schedules, attendance, assessments, training plans, Player progress, updates and preferences will return to their defaults. You will remain signed in." cancelLabel="Keep Demo Data" confirmLabel="Reset Demo Data" destructive loading={resetting} onCancel={() => setResetVisible(false)} onConfirm={() => { void resetDemo(); }} />
     <AppConfirmationDialog visible={logoutVisible} icon="logout" title="Log out of your Admin account?" description="You will need to sign in again to manage the academy." cancelLabel="Stay Logged In" confirmLabel="Log Out" cancelTestID="admin-logout-cancel" confirmTestID="admin-logout-confirm" destructive loading={logoutPending} onCancel={() => setLogoutVisible(false)} onConfirm={() => { void confirmLogout(); }} />
   </AppScreen>;
 }
 
 const styles = StyleSheet.create({
+  demo: { gap: spacing.sm },
   sections: { gap: adminLayout.sectionGap },
   identity: { ...shadows.hero, padding: adminLayout.cardPadding, borderRadius: radius.hero, backgroundColor: colors.brand.navy, gap: spacing.sm },
   identityTop: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },

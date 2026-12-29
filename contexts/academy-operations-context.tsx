@@ -3,9 +3,11 @@ import { createContext, ReactNode, useCallback, useContext, useEffect, useMemo, 
 import { useUpdates } from '@/contexts/updates-context';
 import { useCurrentPlayer } from '@/hooks/use-current-user';
 import { getLessonById } from '@/data/learning';
+import { seedAcademyOperations } from '@/data/operations';
 import { operationsService } from '@/services/operations-service';
 import { AcademyCommunicationUpdate } from '@/types/updates';
 import { AcademyOperationsPayload, AcademySchedule, AcademySessionAssignment, CoachAnnouncement } from '@/types/operations';
+import { demoTimestamp } from '@/utils/demo-clock';
 
 type OperationsStatus = 'loading' | 'ready' | 'error';
 type ScheduleInput = Omit<AcademySchedule, 'id' | 'publishedAt' | 'source' | 'notifiedAt'> & { readonly id?: string };
@@ -26,6 +28,8 @@ interface AcademyOperationsContextValue extends AcademyOperationsPayload {
   postAnnouncement: (input: AnnouncementInput) => Promise<SaveResult<CoachAnnouncement>>;
   assignSession: (input: AssignmentInput) => Promise<SaveResult<AcademySessionAssignment>>;
   retry: () => void;
+  /** Returns schedules, announcements and assignments to the seed. Used by the demo reset. */
+  resetOperations: () => void;
 }
 
 const AcademyOperationsContext = createContext<AcademyOperationsContextValue | undefined>(undefined);
@@ -61,23 +65,24 @@ export function AcademyOperationsProvider({ children }: { readonly children: Rea
   const { player, squad } = useCurrentPlayer();
   const viewer = useMemo<UpdateViewer | null>(() => player && squad ? { playerId: player.id, squadId: squad.id, squadName: squad.name } : null, [player, squad]);
   const [payload, setPayload] = useState<AcademyOperationsPayload>({ schedules: [], announcements: [], assignments: [] });
-  const payloadRef = useRef(payload); const savingRef = useRef(false);
+  const payloadRef = useRef(payload); const savingRef = useRef(false); const loadedRef = useRef(false);
   const [status, setStatus] = useState<OperationsStatus>('loading'); const [isSaving, setIsSaving] = useState(false); const [storageWarning, setStorageWarning] = useState(false);
   useEffect(() => { payloadRef.current = payload; }, [payload]);
-  const load = useCallback(async () => { setStatus('loading'); const result = await operationsService.load(); setPayload(result.payload); payloadRef.current = result.payload; setStorageWarning(result.failed); setStatus(result.failed ? 'error' : 'ready'); }, []);
+  const load = useCallback(async () => { setStatus('loading'); const result = await operationsService.load(); loadedRef.current = true; setPayload(result.payload); payloadRef.current = result.payload; setStorageWarning(result.failed); setStatus(result.failed ? 'error' : 'ready'); }, []);
   useEffect(() => { void load(); }, [load]);
   useEffect(() => { syncOperationUpdates(operationUpdates(payload, viewer)); }, [payload, syncOperationUpdates, viewer]);
-  const persist = useCallback(async (next: AcademyOperationsPayload) => { if (savingRef.current) return false; savingRef.current = true; setIsSaving(true); const saved = await operationsService.save(next); if (saved) { setPayload(next); payloadRef.current = next; setStorageWarning(false); } else setStorageWarning(true); savingRef.current = false; setIsSaving(false); return saved; }, []);
+  const persist = useCallback(async (next: AcademyOperationsPayload) => { if (savingRef.current || !loadedRef.current) return false; savingRef.current = true; setIsSaving(true); const saved = await operationsService.save(next); if (saved) { setPayload(next); payloadRef.current = next; setStorageWarning(false); } else setStorageWarning(true); savingRef.current = false; setIsSaving(false); return saved; }, []);
   const getSchedule = useCallback((id: string) => payload.schedules.find((item) => item.id === id), [payload.schedules]);
   const getSchedulesForCategory = useCallback((categoryId: string) => payload.schedules.filter((item) => item.categoryId === categoryId).sort((a, b) => b.date.localeCompare(a.date)), [payload.schedules]);
   const getAssignmentsForPlayer = useCallback((playerId: string, categoryId: string) => payload.assignments.filter((item) => item.targetIds.includes(playerId) || item.targetIds.includes(categoryId)).sort((a, b) => b.assignedAt.localeCompare(a.assignedAt)), [payload.assignments]);
-  const publishSchedule = useCallback(async (input: ScheduleInput): Promise<SaveResult<AcademySchedule>> => { const now = new Date().toISOString(); const value: AcademySchedule = { ...input, id: input.id ?? `schedule-${Date.now()}`, publishedAt: now, source: 'coach-created' }; const next = { ...payloadRef.current, schedules: [value, ...payloadRef.current.schedules.filter((item) => item.id !== value.id)] }; return await persist(next) ? { value } : { error: 'The schedule could not be saved on this device.' }; }, [persist]);
+  const publishSchedule = useCallback(async (input: ScheduleInput): Promise<SaveResult<AcademySchedule>> => { const now = demoTimestamp(); const value: AcademySchedule = { ...input, id: input.id ?? `schedule-${Date.now()}`, publishedAt: now, source: 'coach-created' }; const next = { ...payloadRef.current, schedules: [value, ...payloadRef.current.schedules.filter((item) => item.id !== value.id)] }; return await persist(next) ? { value } : { error: 'The schedule could not be saved on this device.' }; }, [persist]);
   const updateSchedule = useCallback(async (id: string, change: Partial<Pick<AcademySchedule, 'status' | 'notifiedAt'>>) => { const next = { ...payloadRef.current, schedules: payloadRef.current.schedules.map((item) => item.id === id ? { ...item, ...change } : item) }; return persist(next); }, [persist]);
-  const cancelSchedule = useCallback((id: string) => updateSchedule(id, { status: 'cancelled', notifiedAt: new Date().toISOString() }), [updateSchedule]);
-  const notifySchedule = useCallback((id: string) => updateSchedule(id, { notifiedAt: new Date().toISOString() }), [updateSchedule]);
-  const postAnnouncement = useCallback(async (input: AnnouncementInput): Promise<SaveResult<CoachAnnouncement>> => { const value: CoachAnnouncement = { ...input, id: `announcement-${Date.now()}`, publishedAt: new Date().toISOString(), source: 'coach-created' }; const next = { ...payloadRef.current, announcements: [value, ...payloadRef.current.announcements] }; return await persist(next) ? { value } : { error: 'The announcement could not be saved on this device.' }; }, [persist]);
-  const assignSession = useCallback(async (input: AssignmentInput): Promise<SaveResult<AcademySessionAssignment>> => { if (!getLessonById(input.sessionId)) return { error: 'Select a valid Academy Session.' }; const value: AcademySessionAssignment = { ...input, id: `assignment-${Date.now()}`, assignedAt: new Date().toISOString(), source: 'coach-created' }; const next = { ...payloadRef.current, assignments: [value, ...payloadRef.current.assignments] }; return await persist(next) ? { value } : { error: 'The Session assignment could not be saved on this device.' }; }, [persist]);
-  const value = useMemo(() => ({ ...payload, status, isSaving, storageWarning, getSchedule, getSchedulesForCategory, getAssignmentsForPlayer, publishSchedule, cancelSchedule, notifySchedule, postAnnouncement, assignSession, retry: load }), [assignSession, cancelSchedule, getAssignmentsForPlayer, getSchedule, getSchedulesForCategory, isSaving, load, notifySchedule, payload, postAnnouncement, publishSchedule, status, storageWarning]);
+  const cancelSchedule = useCallback((id: string) => updateSchedule(id, { status: 'cancelled', notifiedAt: demoTimestamp() }), [updateSchedule]);
+  const notifySchedule = useCallback((id: string) => updateSchedule(id, { notifiedAt: demoTimestamp() }), [updateSchedule]);
+  const postAnnouncement = useCallback(async (input: AnnouncementInput): Promise<SaveResult<CoachAnnouncement>> => { const value: CoachAnnouncement = { ...input, id: `announcement-${Date.now()}`, publishedAt: demoTimestamp(), source: 'coach-created' }; const next = { ...payloadRef.current, announcements: [value, ...payloadRef.current.announcements] }; return await persist(next) ? { value } : { error: 'The announcement could not be saved on this device.' }; }, [persist]);
+  const assignSession = useCallback(async (input: AssignmentInput): Promise<SaveResult<AcademySessionAssignment>> => { if (!getLessonById(input.sessionId)) return { error: 'Select a valid Academy Session.' }; const value: AcademySessionAssignment = { ...input, id: `assignment-${Date.now()}`, assignedAt: demoTimestamp(), source: 'coach-created' }; const next = { ...payloadRef.current, assignments: [value, ...payloadRef.current.assignments] }; return await persist(next) ? { value } : { error: 'The Session assignment could not be saved on this device.' }; }, [persist]);
+  const resetOperations = useCallback(() => { setPayload(seedAcademyOperations); payloadRef.current = seedAcademyOperations; setStorageWarning(false); }, []);
+  const value = useMemo(() => ({ ...payload, status, isSaving, storageWarning, getSchedule, getSchedulesForCategory, getAssignmentsForPlayer, publishSchedule, cancelSchedule, notifySchedule, postAnnouncement, assignSession, retry: load, resetOperations }), [assignSession, cancelSchedule, getAssignmentsForPlayer, getSchedule, getSchedulesForCategory, isSaving, load, notifySchedule, payload, postAnnouncement, publishSchedule, resetOperations, status, storageWarning]);
   return <AcademyOperationsContext.Provider value={value}>{children}</AcademyOperationsContext.Provider>;
 }
 

@@ -30,19 +30,22 @@ function isEnvelope(value: unknown): value is StoredEnvelope {
 export interface StorageReadResult<T> { readonly value: T | null; readonly failed: boolean }
 
 export async function readStoredValueResult<T>(key: StorageKey, validate: (value: unknown) => value is T): Promise<StorageReadResult<T>> {
+  let raw: string | null;
   try {
-    const raw = await AsyncStorage.getItem(key);
-    if (!raw) return { value: null, failed: false };
-    const parsed: unknown = JSON.parse(raw);
-    if (!isEnvelope(parsed) || parsed.version !== demoConfig.storageVersion || !validate(parsed.value)) {
-      await AsyncStorage.removeItem(key);
-      return { value: null, failed: false };
-    }
-    return { value: parsed.value, failed: false };
+    raw = await AsyncStorage.getItem(key);
   } catch {
-    await AsyncStorage.removeItem(key).catch(() => undefined);
+    // Device storage could not be read right now. Keep what is stored so a later read can recover it.
     return { value: null, failed: true };
   }
+  if (!raw) return { value: null, failed: false };
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (isEnvelope(parsed) && parsed.version === demoConfig.storageVersion && validate(parsed.value)) return { value: parsed.value, failed: false };
+  } catch {
+    // Unreadable JSON is corrupt; it is cleared below like any invalid record.
+  }
+  await AsyncStorage.removeItem(key).catch(() => undefined);
+  return { value: null, failed: false };
 }
 
 export async function readStoredValue<T>(key: StorageKey, validate: (value: unknown) => value is T): Promise<T | null> {

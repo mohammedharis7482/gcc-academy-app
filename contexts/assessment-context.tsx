@@ -10,6 +10,7 @@ import { assessmentService } from '@/services/assessment-service';
 import { AssessmentDraft, CoachAssessment } from '@/types/assessment';
 import { AcademyCommunicationUpdate } from '@/types/updates';
 import { useUpdates } from '@/contexts/updates-context';
+import { demoTimestamp } from '@/utils/demo-clock';
 
 type AssessmentLoadStatus = 'loading' | 'ready' | 'error';
 interface PublishResult { readonly record?: CoachAssessment; readonly error?: string }
@@ -64,6 +65,7 @@ export function AssessmentProvider({ children }: { readonly children: ReactNode 
   const { getDefaultSessionForSquad } = useAttendanceData();
   const [records, setRecords] = useState<readonly CoachAssessment[]>([]);
   const recordsRef = useRef(records);
+  const loadedRef = useRef(false);
   const savingRef = useRef(false);
   const [status, setStatus] = useState<AssessmentLoadStatus>('loading');
   const [isSaving, setIsSaving] = useState(false);
@@ -73,6 +75,7 @@ export function AssessmentProvider({ children }: { readonly children: ReactNode 
   const load = useCallback(async () => {
     setStatus('loading');
     const result = await assessmentService.load();
+    loadedRef.current = true;
     setRecords(result.records); setStorageWarning(result.failed); setStatus(result.failed ? 'error' : 'ready');
   }, []);
   useEffect(() => { void load(); }, [load]);
@@ -88,11 +91,12 @@ export function AssessmentProvider({ children }: { readonly children: ReactNode 
     const player = getPlayer(draft.playerId);
     const error = validateDraft(draft, Boolean(player)); if (error) return { error };
     if (savingRef.current) return { error: 'Feedback is already being saved.' };
+    if (!loadedRef.current) return { error: 'Saved feedback is still loading. Try again in a moment.' };
     if (!player) return { error: 'Player not found.' };
     savingRef.current = true; setIsSaving(true);
     const strength = draft.strength === 'Custom' ? draft.customStrength.trim() : draft.strength;
     const improvementArea = draft.improvementArea === 'Custom' ? draft.customImprovement.trim() : draft.improvementArea;
-    const createdAt = new Date().toISOString();
+    const createdAt = demoTimestamp();
     const record: CoachAssessment = {
       id: `assessment-${player.id}-${Date.now()}`, playerId: player.id, coachId: author?.id ?? '', squadId: player.squadId, mode: draft.mode,
       periodLabel: draft.periodLabel, createdAt, skillRatings: draft.mode === 'full-assessment' ? assessmentSkills.flatMap(({ key }) => { const rating = draft.skillRatings[key]; return rating ? [{ skill: key, rating }] : []; }) : [],

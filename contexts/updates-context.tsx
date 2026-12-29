@@ -80,7 +80,9 @@ export function UpdatesProvider({ children }: { children: ReactNode }) {
   const [state, dispatch] = useReducer(updatesReducer, initialState);
   useEffect(() => { void loadUpdates(dispatch); }, []);
   const isRead = useCallback((updateId: string) => state.readIds.has(updateId), [state.readIds]);
-  const persistIds = useCallback((ids: ReadonlySet<string>) => { void writeStoredValue(storageKeys.updatesReadState, [...ids]); }, []);
+  // Read state is written only once the stored state has loaded and been merged in, so an early tap cannot overwrite it.
+  const loaded = state.status !== 'loading';
+  const persistIds = useCallback((ids: ReadonlySet<string>) => { if (loaded) void writeStoredValue(storageKeys.updatesReadState, [...ids]); }, [loaded]);
   const markRead = useCallback((updateId: string) => {
     if (state.readIds.has(updateId)) return;
     const next = new Set([...state.readIds, updateId]);

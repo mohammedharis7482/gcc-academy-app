@@ -6,6 +6,7 @@ import { trainingPlanService } from '@/services/training-plan-service';
 import { CoachTrainingPlan } from '@/types/training';
 import { AcademyCommunicationUpdate } from '@/types/updates';
 import { useUpdates } from '@/contexts/updates-context';
+import { demoTimestamp } from '@/utils/demo-clock';
 
 type TrainingPlanStatus = 'loading' | 'ready' | 'error';
 interface SaveTrainingResult { readonly plan?: CoachTrainingPlan; readonly error?: string }
@@ -30,9 +31,9 @@ function toUpdate(plan: CoachTrainingPlan): AcademyCommunicationUpdate | null {
 }
 
 export function TrainingPlanProvider({ children }: { readonly children: ReactNode }) {
-  const { syncTrainingUpdates } = useUpdates(); const [plans, setPlans] = useState<readonly CoachTrainingPlan[]>([]); const plansRef = useRef(plans); const savingRef = useRef(false); const [status, setStatus] = useState<TrainingPlanStatus>('loading'); const [isSaving, setIsSaving] = useState(false); const [storageWarning, setStorageWarning] = useState(false);
+  const { syncTrainingUpdates } = useUpdates(); const [plans, setPlans] = useState<readonly CoachTrainingPlan[]>([]); const plansRef = useRef(plans); const savingRef = useRef(false); const loadedRef = useRef(false); const [status, setStatus] = useState<TrainingPlanStatus>('loading'); const [isSaving, setIsSaving] = useState(false); const [storageWarning, setStorageWarning] = useState(false);
   useEffect(() => { plansRef.current = plans; }, [plans]);
-  const load = useCallback(async () => { setStatus('loading'); const result = await trainingPlanService.load(); setPlans(result.plans); setStorageWarning(result.failed); setStatus(result.failed ? 'error' : 'ready'); }, []);
+  const load = useCallback(async () => { setStatus('loading'); const result = await trainingPlanService.load(); loadedRef.current = true; setPlans(result.plans); setStorageWarning(result.failed); setStatus(result.failed ? 'error' : 'ready'); }, []);
   useEffect(() => { void load(); }, [load]);
   useEffect(() => { syncTrainingUpdates(plans.flatMap((plan) => { const update = toUpdate(plan); return update ? [update] : []; })); }, [plans, syncTrainingUpdates]);
   // Every scheduled session has a plan: the coach's saved plan, or the template for that schedule.
@@ -45,10 +46,11 @@ export function TrainingPlanProvider({ children }: { readonly children: ReactNod
   const getAssignedLessonIds = useCallback((squadId: string) => [...new Set(allPlans.filter((plan) => plan.squadId === squadId && plan.status !== 'cancelled').flatMap((plan) => plan.assignedLessonIds))], [allPlans]);
   const savePlan = useCallback(async (input: CoachTrainingPlan): Promise<SaveTrainingResult> => {
     if (savingRef.current) return { error: 'The session is already being saved.' };
+    if (!loadedRef.current) return { error: 'Saved session plans are still loading. Try again in a moment.' };
     if (input.focusAreaIds.length > 3) return { error: 'Choose no more than three focus areas.' };
     if (input.assignedLessonIds.length > 2) return { error: 'Choose no more than two lessons.' };
     if (input.notes.length > 200) return { error: 'Keep Coach notes within 200 characters.' };
-    savingRef.current = true; setIsSaving(true); const plan: CoachTrainingPlan = { ...input, savedAt: new Date().toISOString(), source: 'coach-saved' }; const next = [plan, ...plansRef.current.filter((item) => item.sessionId !== plan.sessionId)]; const saved = await trainingPlanService.save(next);
+    savingRef.current = true; setIsSaving(true); const plan: CoachTrainingPlan = { ...input, savedAt: demoTimestamp(), source: 'coach-saved' }; const next = [plan, ...plansRef.current.filter((item) => item.sessionId !== plan.sessionId)]; const saved = await trainingPlanService.save(next);
     if (saved) { setPlans(next); plansRef.current = next; setStorageWarning(false); }
     else setStorageWarning(true);
     savingRef.current = false; setIsSaving(false); return saved ? { plan } : { error: 'The session could not be saved to this device. Your draft remains available.' };

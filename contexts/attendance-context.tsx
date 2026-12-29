@@ -5,6 +5,7 @@ import { useAcademyOperations } from '@/contexts/academy-operations-context';
 import { alignEntriesToRoster, createInitialDraft, defaultSessionForSquad, initialSubmittedAttendance, summarizeAttendance, toAttendanceSessions } from '@/data/attendance';
 import { attendanceService } from '@/services/attendance-service';
 import { AttendanceLoadStatus, AttendanceSessionDefinition, AttendanceStatus, AttendanceSummary, PlayerAttendanceComputed, PlayerAttendanceEntry, PlayerSubmittedAttendance, SessionAttendance } from '@/types/attendance';
+import { demoTimestamp } from '@/utils/demo-clock';
 
 interface AttendanceState {
   readonly records: readonly SessionAttendance[];
@@ -138,17 +139,18 @@ export function AttendanceProvider({ children }: { readonly children: ReactNode 
     dispatch({ type: 'select-session', sessionId });
     return true;
   }, [getSession]);
-  const setStatus = useCallback((playerId: string, status: AttendanceStatus) => dispatch({ type: 'set-status', playerId, status, markedAt: new Date().toISOString() }), []);
+  const setStatus = useCallback((playerId: string, status: AttendanceStatus) => dispatch({ type: 'set-status', playerId, status, markedAt: demoTimestamp() }), []);
   const setNote = useCallback((playerId: string, note: string) => dispatch({ type: 'set-note', playerId, note: note.trim().slice(0, 80) || undefined }), []);
-  const markAllPresent = useCallback(() => dispatch({ type: 'replace-draft', entries: draftEntries.map((entry) => ({ ...entry, status: 'present', note: undefined, markedAt: new Date().toISOString() })) }), [draftEntries]);
+  const markAllPresent = useCallback(() => dispatch({ type: 'replace-draft', entries: draftEntries.map((entry) => ({ ...entry, status: 'present', note: undefined, markedAt: demoTimestamp() })) }), [draftEntries]);
   const resetDraft = useCallback(() => dispatch({ type: 'replace-draft', entries: draftEntries.map((entry) => ({ playerId: entry.playerId, status: 'not-marked' })) }), [draftEntries]);
   const discardDraft = useCallback(() => dispatch({ type: 'discard-draft' }), []);
   const saveDraft = useCallback(async () => {
     const session = getSession(state.selectedSessionId);
     if (!session || draftEntries.length === 0 || state.isSaving || savingRef.current) return null;
+    if (state.loadStatus === 'loading') { dispatch({ type: 'save-error', message: 'Saved attendance is still loading. Try again in a moment.' }); return null; }
     savingRef.current = true;
     dispatch({ type: 'save-start' });
-    const savedAt = new Date().toISOString();
+    const savedAt = demoTimestamp();
     const record: SessionAttendance = { sessionId: session.id, squadId: session.squadId, date: session.date, startTime: session.startTime, endTime: session.endTime, coachId: session.coachId, entries: draftEntries.map((entry) => ({ ...entry, markedAt: entry.markedAt ?? savedAt })), savedAt, isSubmitted: true };
     const records = [...state.records.filter((item) => item.sessionId !== record.sessionId), record];
     const persisted = await attendanceService.save(records);
@@ -156,7 +158,7 @@ export function AttendanceProvider({ children }: { readonly children: ReactNode 
     dispatch({ type: 'save-success', record });
     savingRef.current = false;
     return record;
-  }, [draftEntries, getSession, state.isSaving, state.records, state.selectedSessionId]);
+  }, [draftEntries, getSession, state.isSaving, state.loadStatus, state.records, state.selectedSessionId]);
   const resetAttendance = useCallback(() => { savingRef.current = false; dispatch({ type: 'reset' }); }, []);
 
   const getSessionRecord = useCallback((sessionId: string) => state.records.find((record) => record.sessionId === sessionId && record.isSubmitted), [state.records]);
