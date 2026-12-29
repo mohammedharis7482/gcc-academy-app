@@ -242,7 +242,7 @@ About **14–18 weeks** in total, depending on client response times and whether
 | --- | --- |
 | Frontend demo (Player, Coach, Admin) | Done — `v1.2.0-frontend-complete` |
 | 0 Stabilise | Code complete and verified on the web build (`scripts/e2e/`). Android device check and `v1.3.0-foundation` tag pending |
-| 1 Specification | Not started |
+| 1 Specification | Drafted: `DATA_MODEL.md`, `PERMISSIONS.md`, `API_CONTRACT.md`, `PHASE_1_DECISIONS.md`. Awaiting client sign-off |
 | 2 Backend foundation | Not started |
 | 3 Connect the app | Not started |
 | 4 Live modules | Not started |
