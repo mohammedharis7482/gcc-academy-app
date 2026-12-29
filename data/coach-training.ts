@@ -1,3 +1,4 @@
+import { AcademySchedule } from '@/types/operations';
 import { CoachTrainingPlan } from '@/types/training';
 import { demoConfig } from '@/config/demo';
 
@@ -41,3 +42,18 @@ export const seedTrainingPlan: CoachTrainingPlan = {
 };
 
 export function getTrainingFocusLabel(id: string): string | undefined { return trainingFocusAreas.find((item) => item.id === id)?.label; }
+
+/**
+ * The starting plan for a scheduled session: the academy's standard session
+ * structure, with the session's own squad, coach, date and ground. The coach
+ * chooses focus areas and Academy Sessions; a saved plan replaces this one.
+ */
+export function planTemplateForSchedule(schedule: AcademySchedule): CoachTrainingPlan {
+  if (schedule.id === seedTrainingPlan.sessionId) return seedTrainingPlan;
+  return {
+    sessionId: schedule.id, squadId: schedule.categoryId, squadName: schedule.categoryName, coachId: schedule.coachId, coachName: schedule.coachName,
+    date: schedule.date, dateLabel: schedule.dateLabel, time: schedule.time, ground: schedule.pitch, playerCount: schedule.playerCount,
+    focusAreaIds: [], drills: seedTrainingPlan.drills, objectives: seedTrainingPlan.objectives, assignedLessonIds: [], notes: '',
+    status: schedule.status === 'completed' ? 'completed' : 'upcoming', source: 'seed',
+  };
+}

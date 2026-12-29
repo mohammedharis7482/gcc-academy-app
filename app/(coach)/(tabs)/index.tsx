@@ -33,10 +33,10 @@ export default function CoachDashboardScreen() {
   const categorySchedules = operations.getSchedulesForCategory(primarySquad?.id ?? '');
   const activeSchedule = categorySchedules.find((item) => item.source === 'coach-created' && item.status === 'upcoming') ?? categorySchedules.find((item) => item.status === 'upcoming');
   const dashboardSession = activeSchedule ? { ...data.todaySession, id: activeSchedule.id, squadId: activeSchedule.categoryId, date: activeSchedule.dateLabel, shortDate: activeSchedule.dateLabel, time: activeSchedule.time, ground: activeSchedule.pitch, coachId: activeSchedule.coachId, focus: activeSchedule.note ?? data.todaySession.focus, status: activeSchedule.status } : data.todaySession;
-  const trainingPlan = trainingState.getPlan('training-1');
+  const trainingPlan = trainingState.getPlan(dashboardSession.id);
   const squad = primarySquad ?? data.squads[0];
-  const attendanceRecord = attendance.getSessionRecord('training-1');
-  const attendanceSummary = attendance.getSessionSummary('training-1');
+  const attendanceRecord = attendance.getSessionRecord(dashboardSession.id);
+  const attendanceSummary = attendance.getSessionSummary(dashboardSession.id);
   const createdPlayers = new Set(assessmentState.records.filter((item) => item.source === 'coach-created').map((item) => item.playerId));
   const feedbackPending = Math.max(0, 4 - createdPlayers.size);
   const tasks = data.tasks.map((task) => {
@@ -57,7 +57,7 @@ export default function CoachDashboardScreen() {
   });
   const openTask = (task: CoachDashboardTask) => {
     navigateOnce(() => {
-      if (task.targetTab === 'attendance') router.navigate({ pathname: '/(coach)/(tabs)/attendance', params: { sessionId: 'training-1' } });
+      if (task.targetTab === 'attendance') router.navigate({ pathname: '/(coach)/(tabs)/attendance', params: { sessionId: dashboardSession.id } });
       else if (task.targetTab === 'training') router.navigate('/(coach)/(tabs)/schedule');
       else if (task.type === 'assessment') router.push('/(coach)/feedback');
       else router.navigate('/(coach)/(tabs)/players');

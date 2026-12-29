@@ -1,7 +1,8 @@
 import { createContext, ReactNode, useCallback, useContext, useEffect, useMemo, useReducer, useRef } from 'react';
 
 import { useAcademyData } from '@/contexts/academy-data-context';
-import { alignEntriesToRoster, attendanceSessions, createInitialDraft, getAttendanceSession, getDefaultAttendanceSessionForSquad, initialSubmittedAttendance, summarizeAttendance } from '@/data/attendance';
+import { useAcademyOperations } from '@/contexts/academy-operations-context';
+import { alignEntriesToRoster, createInitialDraft, defaultSessionForSquad, initialSubmittedAttendance, summarizeAttendance, toAttendanceSessions } from '@/data/attendance';
 import { attendanceService } from '@/services/attendance-service';
 import { AttendanceLoadStatus, AttendanceSessionDefinition, AttendanceStatus, AttendanceSummary, PlayerAttendanceComputed, PlayerAttendanceEntry, PlayerSubmittedAttendance, SessionAttendance } from '@/types/attendance';
 
@@ -72,6 +73,9 @@ interface AttendanceDataContextValue {
   readonly records: readonly SessionAttendance[];
   readonly loadStatus: AttendanceLoadStatus;
   readonly loadError: string | null;
+  /** Training sessions from the published schedule that can take attendance. */
+  getSession: (sessionId: string) => AttendanceSessionDefinition | undefined;
+  getDefaultSessionForSquad: (squadId: string) => AttendanceSessionDefinition | undefined;
   getSessionEntries: (sessionId: string) => readonly PlayerAttendanceEntry[];
   getSessionSummary: (sessionId: string) => AttendanceSummary;
   getSessionRecord: (sessionId: string) => SessionAttendance | undefined;
@@ -109,11 +113,15 @@ function changeCount(counts: { present: number; absent: number; late: number }, 
 export function AttendanceProvider({ children }: { readonly children: ReactNode }) {
   const [state, dispatch] = useReducer(attendanceReducer, initialState);
   const { getPlayer, getSquadPlayers } = useAcademyData();
+  const { schedules } = useAcademyOperations();
+  const sessions = useMemo(() => toAttendanceSessions(schedules), [schedules]);
+  const getSession = useCallback((sessionId: string) => sessions.find((session) => session.id === sessionId), [sessions]);
+  const getDefaultSessionForSquad = useCallback((squadId: string) => defaultSessionForSquad(sessions, squadId), [sessions]);
   const savingRef = useRef(false);
   const rosterIdsFor = useCallback((sessionId: string) => {
-    const session = getAttendanceSession(sessionId);
+    const session = getSession(sessionId);
     return session ? getSquadPlayers(session.squadId).map((player) => player.id) : [];
-  }, [getSquadPlayers]);
+  }, [getSession, getSquadPlayers]);
   // The draft is always shown against the live roster of the selected session's squad.
   const selectedRosterIds = useMemo(() => rosterIdsFor(state.selectedSessionId), [rosterIdsFor, state.selectedSessionId]);
   const draftEntries = useMemo(() => alignEntriesToRoster(state.draftEntries, selectedRosterIds), [selectedRosterIds, state.draftEntries]);
@@ -126,17 +134,17 @@ export function AttendanceProvider({ children }: { readonly children: ReactNode 
   useEffect(() => { void load(); }, [load]);
 
   const selectSession = useCallback((sessionId: string) => {
-    if (!getAttendanceSession(sessionId)) return false;
+    if (!getSession(sessionId)) return false;
     dispatch({ type: 'select-session', sessionId });
     return true;
-  }, []);
+  }, [getSession]);
   const setStatus = useCallback((playerId: string, status: AttendanceStatus) => dispatch({ type: 'set-status', playerId, status, markedAt: new Date().toISOString() }), []);
   const setNote = useCallback((playerId: string, note: string) => dispatch({ type: 'set-note', playerId, note: note.trim().slice(0, 80) || undefined }), []);
   const markAllPresent = useCallback(() => dispatch({ type: 'replace-draft', entries: draftEntries.map((entry) => ({ ...entry, status: 'present', note: undefined, markedAt: new Date().toISOString() })) }), [draftEntries]);
   const resetDraft = useCallback(() => dispatch({ type: 'replace-draft', entries: draftEntries.map((entry) => ({ playerId: entry.playerId, status: 'not-marked' })) }), [draftEntries]);
   const discardDraft = useCallback(() => dispatch({ type: 'discard-draft' }), []);
   const saveDraft = useCallback(async () => {
-    const session = getAttendanceSession(state.selectedSessionId);
+    const session = getSession(state.selectedSessionId);
     if (!session || draftEntries.length === 0 || state.isSaving || savingRef.current) return null;
     savingRef.current = true;
     dispatch({ type: 'save-start' });
@@ -148,7 +156,7 @@ export function AttendanceProvider({ children }: { readonly children: ReactNode 
     dispatch({ type: 'save-success', record });
     savingRef.current = false;
     return record;
-  }, [draftEntries, state.isSaving, state.records, state.selectedSessionId]);
+  }, [draftEntries, getSession, state.isSaving, state.records, state.selectedSessionId]);
   const resetAttendance = useCallback(() => { savingRef.current = false; dispatch({ type: 'reset' }); }, []);
 
   const getSessionRecord = useCallback((sessionId: string) => state.records.find((record) => record.sessionId === sessionId && record.isSubmitted), [state.records]);
@@ -169,21 +177,21 @@ export function AttendanceProvider({ children }: { readonly children: ReactNode 
       changeCount(counts, entry.status, 1);
     });
     const total = counts.present + counts.absent + counts.late;
-    const currentSessionId = getDefaultAttendanceSessionForSquad(player.squadId)?.id ?? defaultSessionId;
+    const currentSessionId = getDefaultSessionForSquad(player.squadId)?.id ?? defaultSessionId;
     const currentEntry = state.records.find((record) => record.sessionId === currentSessionId)?.entries.find((entry) => entry.playerId === player.id);
     const latest = state.records.filter((record) => record.entries.some((entry) => entry.playerId === player.id && entry.status !== 'not-marked')).sort((a, b) => b.date.localeCompare(a.date))[0];
     const recalculatedPercentage = total ? Math.round(((counts.present + counts.late) / total) * 100) : 0;
-    return { ...counts, total, percentage: hasSubmittedDelta ? recalculatedPercentage : player.attendance.percentage, currentStatus: currentEntry?.status ?? player.sessionStatus, lastAttendanceDate: latest ? getAttendanceSession(latest.sessionId)?.displayDate.replace(/^[^,]+, /, '') ?? player.attendance.lastAttendanceDate : player.attendance.lastAttendanceDate };
-  }, [getPlayer, state.records]);
+    return { ...counts, total, percentage: hasSubmittedDelta ? recalculatedPercentage : player.attendance.percentage, currentStatus: currentEntry?.status ?? player.sessionStatus, lastAttendanceDate: latest ? getSession(latest.sessionId)?.displayDate.replace(/^[^,]+, /, '') ?? player.attendance.lastAttendanceDate : player.attendance.lastAttendanceDate };
+  }, [getDefaultSessionForSquad, getPlayer, getSession, state.records]);
   const getPlayerHistory = useCallback((playerId: string): readonly PlayerSubmittedAttendance[] => state.records.flatMap((record) => {
     const entry = record.entries.find((item) => item.playerId === playerId);
-    const session = getAttendanceSession(record.sessionId);
+    const session = getSession(record.sessionId);
     return entry && session && record.savedAt ? [{ session, entry, savedAt: record.savedAt }] : [];
-  }).sort((a, b) => b.session.date.localeCompare(a.session.date)), [state.records]);
+  }).sort((a, b) => b.session.date.localeCompare(a.session.date)), [getSession, state.records]);
 
   const summary = useMemo(() => summarizeAttendance(draftEntries), [draftEntries]);
   const hasUnsavedChanges = useMemo(() => !entriesMatch(draftEntries, baselineEntries), [baselineEntries, draftEntries]);
-  const dataValue = useMemo<AttendanceDataContextValue>(() => ({ sessions: attendanceSessions, records: state.records, loadStatus: state.loadStatus, loadError: state.loadError, getSessionEntries, getSessionSummary, getSessionRecord, getPlayerSummary, getPlayerHistory }), [getPlayerHistory, getPlayerSummary, getSessionEntries, getSessionRecord, getSessionSummary, state.loadError, state.loadStatus, state.records]);
+  const dataValue = useMemo<AttendanceDataContextValue>(() => ({ sessions, records: state.records, loadStatus: state.loadStatus, loadError: state.loadError, getSession, getDefaultSessionForSquad, getSessionEntries, getSessionSummary, getSessionRecord, getPlayerSummary, getPlayerHistory }), [getDefaultSessionForSquad, getPlayerHistory, getPlayerSummary, getSession, getSessionEntries, getSessionRecord, getSessionSummary, sessions, state.loadError, state.loadStatus, state.records]);
   const draftValue = useMemo<AttendanceDraftContextValue>(() => ({ selectedSessionId: state.selectedSessionId, draftEntries, summary, hasUnsavedChanges, isSaving: state.isSaving, saveError: state.saveError, selectSession, setStatus, setNote, markAllPresent, resetDraft, discardDraft, saveDraft, retryLoad: load, resetAttendance }), [discardDraft, hasUnsavedChanges, load, markAllPresent, resetAttendance, resetDraft, saveDraft, selectSession, setNote, setStatus, draftEntries, state.isSaving, state.saveError, state.selectedSessionId, summary]);
   return <AttendanceDataContext.Provider value={dataValue}><AttendanceDraftContext.Provider value={draftValue}>{children}</AttendanceDraftContext.Provider></AttendanceDataContext.Provider>;
 }

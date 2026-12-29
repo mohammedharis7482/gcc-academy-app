@@ -16,10 +16,16 @@ function isPayload(value: unknown): value is AcademyOperationsPayload {
   return typeof value === 'object' && value !== null && 'schedules' in value && Array.isArray(value.schedules) && value.schedules.every(isSchedule) && 'announcements' in value && Array.isArray(value.announcements) && value.announcements.every(isAnnouncement) && 'assignments' in value && Array.isArray(value.assignments) && value.assignments.every(isAssignment);
 }
 
+/** Seed IDs replaced by a shared session ID; saved copies are dropped in favour of the new seed. */
+const legacyIds = new Set(['schedule-u13-07-jul']);
+
 export const operationsService = {
   async load(): Promise<{ readonly payload: AcademyOperationsPayload; readonly failed: boolean }> {
     const result = await readStoredValueResult(storageKeys.academyOperations, isPayload);
-    return { payload: result.value ?? seedAcademyOperations, failed: result.failed };
+    if (!result.value) return { payload: seedAcademyOperations, failed: result.failed };
+    // Saved records win; seed records the device has never saved are still included.
+    const merge = <T extends { readonly id: string }>(stored: readonly T[], seeds: readonly T[]) => [...stored.filter((item) => !legacyIds.has(item.id)), ...seeds.filter((seed) => !stored.some((item) => item.id === seed.id))];
+    return { payload: { schedules: merge(result.value.schedules, seedAcademyOperations.schedules), announcements: result.value.announcements, assignments: merge(result.value.assignments, seedAcademyOperations.assignments) }, failed: result.failed };
   },
   save(payload: AcademyOperationsPayload) { return writeStoredValue(storageKeys.academyOperations, payload); },
 };

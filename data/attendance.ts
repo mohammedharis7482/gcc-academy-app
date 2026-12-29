@@ -1,20 +1,61 @@
 import { getSeedSquadPlayers, sharedAcademyData } from '@/data/academy';
 import { demoConfig } from '@/config/demo';
+import { seedAcademyOperations } from '@/data/operations';
 import { AttendanceSessionDefinition, AttendanceStatus, PlayerAttendanceEntry, SessionAttendance } from '@/types/attendance';
+import { AcademySchedule } from '@/types/operations';
 
-export const attendanceSessions: readonly AttendanceSessionDefinition[] = [
-  { id: 'training-1', squadId: 'u13', date: demoConfig.timeline.currentDateIso, displayDate: demoConfig.timeline.currentDateLabel, shortDate: '11 Jul', startTime: demoConfig.timeline.currentSessionStart, endTime: demoConfig.timeline.currentSessionEnd, timeLabel: demoConfig.timeline.currentSessionTime, ground: demoConfig.academy.primaryTrainingGround, coachId: 'coach-sandeep', focus: 'First touch and passing', timing: 'current' },
-  { id: 'training-u10-12-jul', squadId: 'u10', date: '2026-07-12', displayDate: 'Sunday, 12 July 2026', shortDate: '12 Jul', startTime: '08:00', endTime: '09:15', timeLabel: '8:00 AM–9:15 AM', ground: demoConfig.academy.primaryTrainingGround, coachId: 'coach-sandeep', focus: 'Ball mastery and coordination', timing: 'upcoming' },
-  { id: 'training-u15-13-jul', squadId: 'u15', date: '2026-07-13', displayDate: 'Monday, 13 July 2026', shortDate: '13 Jul', startTime: '18:30', endTime: '20:00', timeLabel: '6:30 PM–8:00 PM', ground: demoConfig.academy.primaryTrainingGround, coachId: 'coach-sandeep', focus: 'Pressing and transition', timing: 'upcoming' },
-  { id: 'attendance-07-jul', squadId: 'u13', date: '2026-07-07', displayDate: 'Tuesday, 7 July 2026', shortDate: '7 Jul', startTime: '17:00', endTime: '18:30', timeLabel: '5:00 PM–6:30 PM', ground: demoConfig.academy.primaryTrainingGround, coachId: 'coach-sandeep', focus: 'Receiving under pressure', timing: 'recent' },
-  { id: 'attendance-u10-08-jul', squadId: 'u10', date: '2026-07-08', displayDate: 'Wednesday, 8 July 2026', shortDate: '8 Jul', startTime: '08:00', endTime: '09:15', timeLabel: '8:00 AM–9:15 AM', ground: demoConfig.academy.primaryTrainingGround, coachId: 'coach-sandeep', focus: 'First touch and movement', timing: 'recent' },
-  { id: 'attendance-u15-08-jul', squadId: 'u15', date: '2026-07-08', displayDate: 'Wednesday, 8 July 2026', shortDate: '8 Jul', startTime: '18:30', endTime: '20:00', timeLabel: '6:30 PM–8:00 PM', ground: demoConfig.academy.primaryTrainingGround, coachId: 'coach-sandeep', focus: 'Compact defending', timing: 'recent' },
-];
+// Formatted by hand rather than with Intl, which Hermes on Android supports only partially.
+const weekdays = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'] as const;
+const months = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'] as const;
+
+/** Parses "4:30 PM–6:00 PM" into 24-hour start and end times. */
+function parseTimeRange(label: string): { readonly startTime: string; readonly endTime: string } {
+  const to24 = (part: string) => {
+    const match = part.trim().match(/^(\d{1,2}):(\d{2})\s*(AM|PM)$/i);
+    if (!match) return '00:00';
+    const hour = Number(match[1]) % 12 + (match[3].toUpperCase() === 'PM' ? 12 : 0);
+    return `${String(hour).padStart(2, '0')}:${match[2]}`;
+  };
+  const [start = '', end = ''] = label.split(/[–-]/);
+  return { startTime: to24(start), endTime: to24(end) };
+}
+
+/**
+ * A published schedule is a training session: the same record drives the
+ * Player schedule, the Coach attendance sheet and the training plan, so a
+ * session the coach schedules can take attendance straight away.
+ */
+export function toAttendanceSession(schedule: AcademySchedule): AttendanceSessionDefinition {
+  const [year, month, day] = schedule.date.split('-').map(Number);
+  const valid = Boolean(year && month && day);
+  const weekday = valid ? weekdays[new Date(Date.UTC(year, month - 1, day)).getUTCDay()] : '';
+  const today = demoConfig.timeline.currentDateIso;
+  return {
+    id: schedule.id,
+    squadId: schedule.categoryId,
+    date: schedule.date,
+    displayDate: valid ? `${weekday}, ${day} ${months[month - 1]} ${year}` : schedule.dateLabel,
+    shortDate: valid ? `${day} ${months[month - 1].slice(0, 3)}` : schedule.dateLabel,
+    ...parseTimeRange(schedule.time),
+    timeLabel: schedule.time,
+    ground: schedule.pitch,
+    coachId: schedule.coachId,
+    focus: schedule.note?.replace(/\.$/, '') ?? 'Squad training',
+    timing: schedule.date < today ? 'recent' : schedule.date === today ? 'current' : 'upcoming',
+  };
+}
+
+/** Sessions that can take attendance: every schedule that has not been cancelled. */
+export function toAttendanceSessions(schedules: readonly AcademySchedule[]): readonly AttendanceSessionDefinition[] {
+  return schedules.filter((schedule) => schedule.status !== 'cancelled').map(toAttendanceSession).sort((a, b) => a.date.localeCompare(b.date));
+}
+
+const seedSessions = toAttendanceSessions(seedAcademyOperations.schedules);
 
 const statusLabels: Readonly<Record<AttendanceStatus, string>> = { present: 'Present', absent: 'Absent', late: 'Late', 'not-marked': 'Not Marked' };
 export function getAttendanceStatusLabel(status: AttendanceStatus) { return statusLabels[status]; }
-export function getAttendanceSession(sessionId: string) { return attendanceSessions.find((session) => session.id === sessionId); }
-export function getDefaultAttendanceSessionForSquad(squadId: string) { return attendanceSessions.find((session) => session.squadId === squadId && session.timing !== 'recent') ?? attendanceSessions.find((session) => session.squadId === squadId); }
+/** The session a squad is working on now: today's or the next upcoming one, else its latest. */
+export function defaultSessionForSquad(sessions: readonly AttendanceSessionDefinition[], squadId: string) { return sessions.find((session) => session.squadId === squadId && session.timing !== 'recent') ?? [...sessions].reverse().find((session) => session.squadId === squadId); }
 
 function entriesForSquad(squadId: string, offset = 0): readonly PlayerAttendanceEntry[] {
   const statuses: readonly AttendanceStatus[] = [...Array.from({ length: 17 }, () => 'present' as const), 'absent', 'absent', 'late'];
@@ -22,7 +63,7 @@ function entriesForSquad(squadId: string, offset = 0): readonly PlayerAttendance
 }
 
 function submittedRecord(sessionId: string, offset: number, savedAt: string): SessionAttendance {
-  const session = getAttendanceSession(sessionId);
+  const session = seedSessions.find((item) => item.id === sessionId);
   if (!session) throw new Error(`Missing attendance session ${sessionId}`);
   return { sessionId: session.id, squadId: session.squadId, date: session.date, startTime: session.startTime, endTime: session.endTime, coachId: session.coachId, entries: entriesForSquad(session.squadId, offset), savedAt, isSubmitted: true };
 }
@@ -43,10 +84,8 @@ export function alignEntriesToRoster(entries: readonly PlayerAttendanceEntry[], 
 export function createInitialDraft(sessionId: string, records: readonly SessionAttendance[]): readonly PlayerAttendanceEntry[] {
   const saved = records.find((record) => record.sessionId === sessionId && record.isSubmitted);
   if (saved) return saved.entries.map((entry) => ({ ...entry }));
-  const session = getAttendanceSession(sessionId);
-  if (!session) return [];
-  if (session.id === sharedAcademyData.todaySession.id) {
-    return sharedAcademyData.attendance.filter((entry) => entry.sessionId === session.id).map((entry) => ({ playerId: entry.playerId, status: entry.status }));
+  if (sessionId === sharedAcademyData.todaySession.id) {
+    return sharedAcademyData.attendance.filter((entry) => entry.sessionId === sessionId).map((entry) => ({ playerId: entry.playerId, status: entry.status }));
   }
   return [];
 }

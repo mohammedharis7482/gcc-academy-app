@@ -1,3 +1,4 @@
+import { useLocalSearchParams } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
 import { Keyboard, StyleSheet, View } from 'react-native';
 
@@ -16,11 +17,11 @@ import { useToast } from '@/components/states/success-toast';
 import { useAssessments } from '@/contexts/assessment-context';
 import { useAttendanceData } from '@/contexts/attendance-context';
 import { useTrainingPlans } from '@/contexts/training-plan-context';
+import { useCurrentCoach } from '@/hooks/use-current-user';
 import { getTrainingLessonChoices } from '@/data/coach-training';
 import { coachLayout, coachTabBarMetrics, colors, spacing } from '@/design/tokens';
 import { CoachTrainingPlan } from '@/types/training';
 
-const sessionId = 'training-1';
 type TrainingConfirmation = 'complete' | 'edit-completed' | null;
 
 function planSignature(plan: CoachTrainingPlan | undefined | null) {
@@ -33,6 +34,10 @@ export default function CoachTrainingScreen() {
   const attendance = useAttendanceData();
   const assessmentState = useAssessments();
   const { showSuccess } = useToast();
+  // The session chosen from Schedule, else the coach's current session.
+  const params = useLocalSearchParams<{ sessionId?: string | string[] }>(); const { primarySquad } = useCurrentCoach();
+  const requestedSessionId = Array.isArray(params.sessionId) ? params.sessionId[0] : params.sessionId;
+  const sessionId = requestedSessionId ?? (primarySquad ? attendance.getDefaultSessionForSquad(primarySquad.id)?.id : undefined) ?? 'training-1';
   const plan = getPlan(sessionId);
   const [draft, setDraft] = useState<CoachTrainingPlan | null>(plan ?? null);
   const [saveError, setSaveError] = useState<string | null>(null);

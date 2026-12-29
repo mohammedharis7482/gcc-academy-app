@@ -1,4 +1,4 @@
-import { attendanceSessions, initialSubmittedAttendance } from '@/data/attendance';
+import { initialSubmittedAttendance } from '@/data/attendance';
 import { AttendanceStatus, AttendanceStoragePayload, PlayerAttendanceEntry, SessionAttendance } from '@/types/attendance';
 import { readStoredValueResult, storageKeys, writeStoredValue } from '@/utils/app-storage';
 
@@ -13,19 +13,12 @@ function isPayload(value: unknown): value is AttendanceStoragePayload {
   return typeof value === 'object' && value !== null && 'schemaVersion' in value && value.schemaVersion === 1 && 'records' in value && Array.isArray(value.records) && value.records.every(isRecord);
 }
 
-function sanitizeRecord(record: SessionAttendance): SessionAttendance | null {
-  const session = attendanceSessions.find((item) => item.id === record.sessionId && item.squadId === record.squadId);
-  if (!session) return null;
-  // Entries are kept as saved. They are lined up against the live squad roster when read,
-  // so a player enrolled or moved after this session simply shows as not marked.
-  return { ...record, date: session.date, startTime: session.startTime, endTime: session.endTime, coachId: session.coachId, isSubmitted: true };
-}
-
 export interface AttendanceLoadResult { readonly records: readonly SessionAttendance[]; readonly failed: boolean }
 export const attendanceService = {
   async load(): Promise<AttendanceLoadResult> {
     const stored = await readStoredValueResult(storageKeys.attendanceRecords, isPayload);
-    const validStored = stored.value?.records.flatMap((record) => { const safe = sanitizeRecord(record); return safe ? [safe] : []; }) ?? [];
+    // Records are kept as saved; the context shows only those whose session still exists.
+    const validStored = stored.value?.records ?? [];
     const byId = new Map(initialSubmittedAttendance.map((record) => [record.sessionId, record]));
     validStored.forEach((record) => byId.set(record.sessionId, record));
     return { records: [...byId.values()], failed: stored.failed };

@@ -2,6 +2,7 @@ import { createContext, ReactNode, useCallback, useContext, useEffect, useMemo, 
 
 import { useAcademyData } from '@/contexts/academy-data-context';
 import { useAdminData } from '@/contexts/admin-data-context';
+import { useAttendanceData } from '@/contexts/attendance-context';
 import { useCurrentCoach, useCurrentPlayer } from '@/hooks/use-current-user';
 import { AdminCoach } from '@/types/admin';
 import { assessmentSkills } from '@/data/assessments';
@@ -60,6 +61,7 @@ export function AssessmentProvider({ children }: { readonly children: ReactNode 
   const { getCoach } = useAdminData();
   const { player: viewer } = useCurrentPlayer();
   const { coach: author } = useCurrentCoach();
+  const { getDefaultSessionForSquad } = useAttendanceData();
   const [records, setRecords] = useState<readonly CoachAssessment[]>([]);
   const recordsRef = useRef(records);
   const savingRef = useRef(false);
@@ -95,14 +97,14 @@ export function AssessmentProvider({ children }: { readonly children: ReactNode 
       id: `assessment-${player.id}-${Date.now()}`, playerId: player.id, coachId: author?.id ?? '', squadId: player.squadId, mode: draft.mode,
       periodLabel: draft.periodLabel, createdAt, skillRatings: draft.mode === 'full-assessment' ? assessmentSkills.flatMap(({ key }) => { const rating = draft.skillRatings[key]; return rating ? [{ skill: key, rating }] : []; }) : [],
       strength, improvementArea, comment: draft.comment.trim(), developmentGoal: draft.developmentGoal ?? (draft.mode === 'quick-feedback' ? { title: improvementArea, progressValue: 0, dueLabel: 'Before the next review' } : undefined),
-      recommendedLessonIds: draft.recommendedLessonIds.slice(0, 2), sessionId: 'training-1', status: 'published', source: 'coach-created',
+      recommendedLessonIds: draft.recommendedLessonIds.slice(0, 2), sessionId: getDefaultSessionForSquad(player.squadId)?.id ?? '', status: 'published', source: 'coach-created',
     };
     const next = [record, ...recordsRef.current.filter((item) => item.id !== record.id)];
     setRecords(next); recordsRef.current = next;
     const saved = await assessmentService.save(next);
     setStorageWarning(!saved); savingRef.current = false; setIsSaving(false);
     return saved ? { record } : { record, error: 'Saved for this session, but device persistence is unavailable.' };
-  }, [author?.id, getPlayer]);
+  }, [author?.id, getDefaultSessionForSquad, getPlayer]);
 
   const resetAssessments = useCallback(async () => { const result = await assessmentService.load(); const seeds = result.records.filter((item) => item.source === 'seed'); setRecords(seeds); recordsRef.current = seeds; await assessmentService.save(seeds); }, []);
   const value = useMemo(() => ({ records, status, isSaving, storageWarning, getAssessmentById, getPlayerAssessments, getLatestAssessment, getLatestFullAssessment, getRecommendedLessonIds: getRecommendedLessonIdsForPlayer, publish, retry: load, resetAssessments }), [getAssessmentById, getLatestAssessment, getLatestFullAssessment, getPlayerAssessments, getRecommendedLessonIdsForPlayer, isSaving, load, publish, records, resetAssessments, status, storageWarning]);

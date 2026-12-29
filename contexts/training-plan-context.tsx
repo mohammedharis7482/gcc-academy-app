@@ -1,6 +1,7 @@
 import { createContext, ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 
-import { seedTrainingPlan } from '@/data/coach-training';
+import { useAcademyOperations } from '@/contexts/academy-operations-context';
+import { planTemplateForSchedule } from '@/data/coach-training';
 import { trainingPlanService } from '@/services/training-plan-service';
 import { CoachTrainingPlan } from '@/types/training';
 import { AcademyCommunicationUpdate } from '@/types/updates';
@@ -34,8 +35,14 @@ export function TrainingPlanProvider({ children }: { readonly children: ReactNod
   const load = useCallback(async () => { setStatus('loading'); const result = await trainingPlanService.load(); setPlans(result.plans); setStorageWarning(result.failed); setStatus(result.failed ? 'error' : 'ready'); }, []);
   useEffect(() => { void load(); }, [load]);
   useEffect(() => { syncTrainingUpdates(plans.flatMap((plan) => { const update = toUpdate(plan); return update ? [update] : []; })); }, [plans, syncTrainingUpdates]);
-  const getPlan = useCallback((sessionId: string) => plans.find((plan) => plan.sessionId === sessionId), [plans]);
-  const getAssignedLessonIds = useCallback((squadId: string) => plans.find((plan) => plan.squadId === squadId)?.assignedLessonIds ?? [], [plans]);
+  // Every scheduled session has a plan: the coach's saved plan, or the template for that schedule.
+  const { schedules } = useAcademyOperations();
+  const allPlans = useMemo(() => {
+    const saved = new Map(plans.map((plan) => [plan.sessionId, plan]));
+    return schedules.map((schedule) => saved.get(schedule.id) ?? planTemplateForSchedule(schedule));
+  }, [plans, schedules]);
+  const getPlan = useCallback((sessionId: string) => allPlans.find((plan) => plan.sessionId === sessionId), [allPlans]);
+  const getAssignedLessonIds = useCallback((squadId: string) => [...new Set(allPlans.filter((plan) => plan.squadId === squadId && plan.status !== 'cancelled').flatMap((plan) => plan.assignedLessonIds))], [allPlans]);
   const savePlan = useCallback(async (input: CoachTrainingPlan): Promise<SaveTrainingResult> => {
     if (savingRef.current) return { error: 'The session is already being saved.' };
     if (input.focusAreaIds.length > 3) return { error: 'Choose no more than three focus areas.' };
@@ -46,8 +53,8 @@ export function TrainingPlanProvider({ children }: { readonly children: ReactNod
     else setStorageWarning(true);
     savingRef.current = false; setIsSaving(false); return saved ? { plan } : { error: 'The session could not be saved to this device. Your draft remains available.' };
   }, []);
-  const resetTrainingPlans = useCallback(async () => { const seeds = [seedTrainingPlan]; setPlans(seeds); plansRef.current = seeds; await trainingPlanService.save(seeds); }, []);
-  const value = useMemo(() => ({ plans, status, isSaving, storageWarning, getPlan, getAssignedLessonIds, savePlan, retry: load, resetTrainingPlans }), [getAssignedLessonIds, getPlan, isSaving, load, plans, resetTrainingPlans, savePlan, status, storageWarning]);
+  const resetTrainingPlans = useCallback(async () => { setPlans([]); plansRef.current = []; await trainingPlanService.save([]); }, []);
+  const value = useMemo(() => ({ plans: allPlans, status, isSaving, storageWarning, getPlan, getAssignedLessonIds, savePlan, retry: load, resetTrainingPlans }), [allPlans, getAssignedLessonIds, getPlan, isSaving, load, resetTrainingPlans, savePlan, status, storageWarning]);
   return <TrainingPlanContext.Provider value={value}>{children}</TrainingPlanContext.Provider>;
 }
 
