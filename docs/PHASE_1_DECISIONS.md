@@ -15,7 +15,7 @@ Related: `docs/DATA_MODEL.md`, `docs/PERMISSIONS.md`, `docs/API_CONTRACT.md`.
 | D1 | How do parents sign in? | **Phone number + one-time SMS code** | Nothing to remember or reset; parents already give the academy their phone number |
 | D2 | How do coaches and office staff sign in? | **Email + password**, created by the Admin | Staff accounts are few and controlled by the office |
 | D3 | Can one parent account see several children? | **Yes**, with a child switcher | Siblings exist (Mazin's sibling concession); one login per family |
-| D4 | When is a monthly fee due, and when is it overdue? | **Billed on the 1st, due on the 15th, overdue from the 16th** | Matches today's demo (due 15 July) |
+| D4 | When is a monthly fee due, and when is it overdue? | **Billed on the 1st, due on the 15th, overdue from the 16th.** A member who joins after the 15th gets 7 days for their first fee | Matches today's demo (due 15 July); a new member is never overdue on the day they join |
 | D5 | Do quarterly and annual plans bill differently? | **Bill monthly for everyone in v1**; plan name is a label | Keeps finance simple; prepaid plans can come later |
 | D6 | Are part payments allowed? | **No in v1**: a fee is paid in full | Matches today's Record Payment flow |
 | D7 | Can coaches see a player's guardian phone? | **Emergency phone only, during their own squad's sessions** | Safety at training without exposing family data |

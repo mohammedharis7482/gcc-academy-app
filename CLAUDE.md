@@ -16,12 +16,13 @@ Three roles share one app:
 | Coach | Manage training and assigned players | Assigned squads |
 | Admin | Manage the academy | Academy-wide |
 
-**Current phase: frontend only.** There is no backend, no API, no real
-authentication. All data is typed local mock data; everything saved goes to
-AsyncStorage on the device.
+**Current state:** the app runs on typed local data saved to AsyncStorage. The
+Supabase backend exists in `supabase/` (Phase 2: schema, access rules, tests) but
+the app is not connected to it yet; that is Phase 3.
 
-Do not add a backend, an API client, `fetch`, or any network call until that phase
-is explicitly approved.
+Do not add an API client, `fetch`, or any network call to the app until Phase 3 is
+explicitly approved. Backend changes go in new migrations under `supabase/`, with
+tests (`supabase/README.md`).
 
 ---
 
