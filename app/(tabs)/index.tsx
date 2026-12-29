@@ -24,17 +24,19 @@ import { useAttendanceData } from '@/contexts/attendance-context';
 import { useLearning } from '@/contexts/learning-context';
 import { useUpdates } from '@/contexts/updates-context';
 import { layout } from '@/design/tokens';
+import { useCurrentPlayer } from '@/hooks/use-current-user';
 import { useSingleNavigation } from '@/hooks/use-single-navigation';
 
 export default function HomeScreen() {
   const router = useRouter(); const attendance = useAttendanceData(); const assessments = useAssessments(); const learning = useLearning(); const operations = useAcademyOperations(); const updates = useUpdates();
   const navigateOnce = useSingleNavigation();
-  const attendanceSummary = attendance.getPlayerSummary('player-ayaan'); const latestAssessment = assessments.getLatestAssessment('player-ayaan'); const latestFull = assessments.getLatestFullAssessment('player-ayaan');
-  const categorySchedules = operations.getSchedulesForCategory('u13'); const schedule = categorySchedules.find((item) => item.source === 'coach-created' && item.status === 'upcoming') ?? categorySchedules.filter((item) => item.status === 'upcoming').sort((a, b) => a.date.localeCompare(b.date))[0];
+  const { player, headCoach } = useCurrentPlayer(); const playerId = player?.id ?? ''; const squadId = player?.squadId ?? ''; const coachName = headCoach?.name ?? '';
+  const attendanceSummary = attendance.getPlayerSummary(playerId); const latestAssessment = assessments.getLatestAssessment(playerId); const latestFull = assessments.getLatestFullAssessment(playerId);
+  const categorySchedules = operations.getSchedulesForCategory(squadId); const schedule = categorySchedules.find((item) => item.source === 'coach-created' && item.status === 'upcoming') ?? categorySchedules.filter((item) => item.status === 'upcoming').sort((a, b) => a.date.localeCompare(b.date))[0];
   const nextTraining = schedule ? { id: schedule.id, relativeDay: schedule.date === '2026-07-11' ? 'Today' : 'Next', date: schedule.dateLabel, time: schedule.time, venue: schedule.pitch, coachName: `Coach ${schedule.coachName}`, category: schedule.categoryName, countdown: 'Published schedule', focus: schedule.note, status: schedule.status } as const : null;
-  const assignments = operations.getAssignmentsForPlayer('player-ayaan', 'u13'); const latestAssignment = assignments[0]; const assignedSession = latestAssignment ? getLessonById(latestAssignment.sessionId) : undefined; const assignedProgress = assignedSession ? learning.getProgress(assignedSession) : undefined;
+  const assignments = operations.getAssignmentsForPlayer(playerId, squadId); const latestAssignment = assignments[0]; const assignedSession = latestAssignment ? getLessonById(latestAssignment.sessionId) : undefined; const assignedProgress = assignedSession ? learning.getProgress(assignedSession) : undefined;
   const assignedVideo = assignedSession && assignedProgress ? { id: assignedSession.id, title: assignedSession.title, type: getSessionTopic(assignedSession), coachName: latestAssignment.assignedByName, durationMinutes: assignedSession.durationMinutes, watchedMinutes: assignedProgress.watchedMinutes } : null;
-  const dynamicFeedback = latestAssessment ? { id: latestAssessment.id, coachName: 'Sandeep', coachRole: 'Technical Coach', date: new Date(latestAssessment.createdAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric' }), text: latestAssessment.comment, focus: latestAssessment.improvementArea } : homeDashboardMock.latestFeedback;
+  const dynamicFeedback = latestAssessment ? { id: latestAssessment.id, coachName, coachRole: headCoach?.roleTitle ?? 'Coach', date: new Date(latestAssessment.createdAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric' }), text: latestAssessment.comment, focus: latestAssessment.improvementArea } : homeDashboardMock.latestFeedback;
   const rating = latestFull ? assessmentAverage(latestFull) ?? homeDashboardMock.progress.coachRating : homeDashboardMock.progress.coachRating;
   const latestUpdate = updates.updates[0] ? { id: updates.updates[0].id, title: updates.updates[0].title, summary: updates.updates[0].preview, publishedAt: updates.updates[0].relativeTime } : homeDashboardMock.latestUpdate;
   const openPerformance = () => navigateOnce(() => latestAssessment?.mode === 'quick-feedback' ? router.push({ pathname: '/progress/feedback/[feedbackId]', params: { feedbackId: latestAssessment.id } }) : router.push({ pathname: '/progress/assessment/[assessmentId]', params: { assessmentId: latestAssessment?.id ?? latestAssessmentId } }));

@@ -1,6 +1,7 @@
 import { createContext, ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 
 import { useUpdates } from '@/contexts/updates-context';
+import { useCurrentPlayer } from '@/hooks/use-current-user';
 import { getLessonById } from '@/data/learning';
 import { operationsService } from '@/services/operations-service';
 import { AcademyCommunicationUpdate } from '@/types/updates';
@@ -28,22 +29,25 @@ interface AcademyOperationsContextValue extends AcademyOperationsPayload {
 }
 
 const AcademyOperationsContext = createContext<AcademyOperationsContextValue | undefined>(undefined);
-const audienceLabels: Readonly<Record<CoachAnnouncement['audience'], string>> = { 'my-category': 'U13 Development Squad', 'selected-categories': 'Selected categories', 'all-players': 'All players' };
+/** Who is reading the Updates feed. Coach operations only reach the player and squad they target. */
+interface UpdateViewer { readonly playerId: string; readonly squadId: string; readonly squadName: string }
 
 function toUpdateType(type: CoachAnnouncement['type']): AcademyCommunicationUpdate['category'] { return type; }
-function operationUpdates(payload: AcademyOperationsPayload): readonly AcademyCommunicationUpdate[] {
-  const announcements = payload.announcements.filter((item) => item.audience === 'all-players' || item.categoryIds.includes('u13')).map<AcademyCommunicationUpdate>((item) => ({
+function operationUpdates(payload: AcademyOperationsPayload, viewer: UpdateViewer | null): readonly AcademyCommunicationUpdate[] {
+  if (!viewer) return [];
+  const audienceLabels: Readonly<Record<CoachAnnouncement['audience'], string>> = { 'my-category': viewer.squadName, 'selected-categories': 'Selected categories', 'all-players': 'All players' };
+  const announcements = payload.announcements.filter((item) => item.audience === 'all-players' || item.categoryIds.includes(viewer.squadId)).map<AcademyCommunicationUpdate>((item) => ({
     id: `coach-operation-update-announcement-${item.id}`, category: toUpdateType(item.type), priority: item.priority,
     title: item.title, preview: item.message, message: item.message, publishedAt: 'Today', relativeTime: 'Just now', dateGroup: 'Today',
     senderName: item.creatorName, senderRole: 'Coach', audienceLabel: audienceLabels[item.audience], actionType: 'none',
     metadata: { audience: audienceLabels[item.audience] }, initiallyRead: false,
   }));
-  const assignments = payload.assignments.filter((item) => item.source === 'coach-created' && (item.targetIds.includes('player-ayaan') || item.targetIds.includes('u13'))).flatMap<AcademyCommunicationUpdate>((item) => {
+  const assignments = payload.assignments.filter((item) => item.source === 'coach-created' && (item.targetIds.includes(viewer.playerId) || item.targetIds.includes(viewer.squadId))).flatMap<AcademyCommunicationUpdate>((item) => {
     const session = getLessonById(item.sessionId); if (!session) return [];
-    const audience = item.targetType === 'category' ? 'U13 Development Squad' : item.targetType === 'player' ? 'Assigned player' : 'Selected players';
+    const audience = item.targetType === 'category' ? viewer.squadName : item.targetType === 'player' ? 'Assigned player' : 'Selected players';
     return [{ id: `coach-operation-update-assignment-${item.id}`, category: 'General Notice', priority: 'normal', title: 'Academy Session Assigned', preview: `${session.title} has been assigned by Coach ${item.assignedByName}.`, message: item.message || `Coach ${item.assignedByName} assigned ${session.title}. Watch the Session Video before your next training review.`, publishedAt: 'Today', relativeTime: 'Just now', dateGroup: 'Today', senderName: `Coach ${item.assignedByName}`, senderRole: 'Technical Coach', audienceLabel: audience, actionType: 'session', actionLabel: 'Watch session', targetId: session.id, metadata: { sessionDuration: `${session.durationMinutes} minutes`, coach: `Coach ${item.assignedByName}`, dueDate: item.dueDate, audience }, initiallyRead: false }];
   });
-  const schedules = payload.schedules.filter((item) => item.categoryId === 'u13' && (item.source === 'coach-created' || item.notifiedAt)).map<AcademyCommunicationUpdate>((item) => ({
+  const schedules = payload.schedules.filter((item) => item.categoryId === viewer.squadId && (item.source === 'coach-created' || item.notifiedAt)).map<AcademyCommunicationUpdate>((item) => ({
     id: `coach-operation-update-schedule-${item.id}-${item.notifiedAt ?? item.publishedAt}`, category: 'Schedule Change', priority: item.status === 'cancelled' ? 'important' : 'normal',
     title: item.status === 'cancelled' ? 'Training Schedule Cancelled' : 'Training Schedule Published', preview: `${item.dateLabel} · ${item.time} · ${item.pitch}.`, message: item.status === 'cancelled' ? `${item.categoryName} training on ${item.dateLabel} has been cancelled. The academy will publish a replacement when confirmed.` : `${item.categoryName} training is scheduled for ${item.dateLabel} from ${item.time} at ${item.pitch}. ${item.note ?? ''}`.trim(),
     publishedAt: 'Today', relativeTime: 'Just now', dateGroup: 'Today', senderName: `Coach ${item.coachName}`, senderRole: 'Technical Coach', audienceLabel: item.categoryName,
@@ -54,13 +58,15 @@ function operationUpdates(payload: AcademyOperationsPayload): readonly AcademyCo
 
 export function AcademyOperationsProvider({ children }: { readonly children: ReactNode }) {
   const { syncOperationUpdates } = useUpdates();
+  const { player, squad } = useCurrentPlayer();
+  const viewer = useMemo<UpdateViewer | null>(() => player && squad ? { playerId: player.id, squadId: squad.id, squadName: squad.name } : null, [player, squad]);
   const [payload, setPayload] = useState<AcademyOperationsPayload>({ schedules: [], announcements: [], assignments: [] });
   const payloadRef = useRef(payload); const savingRef = useRef(false);
   const [status, setStatus] = useState<OperationsStatus>('loading'); const [isSaving, setIsSaving] = useState(false); const [storageWarning, setStorageWarning] = useState(false);
   useEffect(() => { payloadRef.current = payload; }, [payload]);
   const load = useCallback(async () => { setStatus('loading'); const result = await operationsService.load(); setPayload(result.payload); payloadRef.current = result.payload; setStorageWarning(result.failed); setStatus(result.failed ? 'error' : 'ready'); }, []);
   useEffect(() => { void load(); }, [load]);
-  useEffect(() => { syncOperationUpdates(operationUpdates(payload)); }, [payload, syncOperationUpdates]);
+  useEffect(() => { syncOperationUpdates(operationUpdates(payload, viewer)); }, [payload, syncOperationUpdates, viewer]);
   const persist = useCallback(async (next: AcademyOperationsPayload) => { if (savingRef.current) return false; savingRef.current = true; setIsSaving(true); const saved = await operationsService.save(next); if (saved) { setPayload(next); payloadRef.current = next; setStorageWarning(false); } else setStorageWarning(true); savingRef.current = false; setIsSaving(false); return saved; }, []);
   const getSchedule = useCallback((id: string) => payload.schedules.find((item) => item.id === id), [payload.schedules]);
   const getSchedulesForCategory = useCallback((categoryId: string) => payload.schedules.filter((item) => item.categoryId === categoryId).sort((a, b) => b.date.localeCompare(a.date)), [payload.schedules]);

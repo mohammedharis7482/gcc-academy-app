@@ -16,24 +16,26 @@ import { getSessionTopic, learningLessons } from '@/data/learning';
 import { coachLayout } from '@/design/tokens';
 import { SessionAssignmentTarget } from '@/types/operations';
 import { useAcademyData } from '@/contexts/academy-data-context';
+import { useCurrentCoach } from '@/hooks/use-current-user';
 
 const targetLabels = ['Category', 'One Player', 'Selected Players'] as const;
 type AssignmentSheet = 'session' | 'target' | 'category' | 'players' | null;
 
 export default function NewSessionAssignmentRoute() {
-  const { getCategoryPlayers } = useAcademyData();
-  const router = useRouter(); const params = useLocalSearchParams<{ playerId?: string | string[] }>(); const initialPlayerId = Array.isArray(params.playerId) ? params.playerId[0] : params.playerId; const operations = useAcademyOperations(); const { showSuccess } = useToast(); const players = useMemo(() => getCategoryPlayers('U13'), [getCategoryPlayers]); const validInitialPlayerId = players.some((player) => player.id === initialPlayerId) ? initialPlayerId : undefined;
+  const { coach, primarySquad } = useCurrentCoach();
+  const { getSquadPlayers } = useAcademyData();
+  const router = useRouter(); const params = useLocalSearchParams<{ playerId?: string | string[] }>(); const initialPlayerId = Array.isArray(params.playerId) ? params.playerId[0] : params.playerId; const operations = useAcademyOperations(); const { showSuccess } = useToast(); const players = useMemo(() => getSquadPlayers(primarySquad?.id ?? ''), [getSquadPlayers, primarySquad]); const validInitialPlayerId = players.some((player) => player.id === initialPlayerId) ? initialPlayerId : undefined;
   const assigningRef = useRef(false);
   const [sessionId, setSessionId] = useState(learningLessons[0].id); const [targetLabel, setTargetLabel] = useState<(typeof targetLabels)[number]>(validInitialPlayerId ? 'One Player' : 'Category'); const [selectedPlayerIds, setSelectedPlayerIds] = useState<readonly string[]>(validInitialPlayerId ? [validInitialPlayerId] : []); const [message, setMessage] = useState('Watch this Academy Session before your next training.'); const [error, setError] = useState<string>(); const [sheet, setSheet] = useState<AssignmentSheet>(null);
   const back = () => { if (router.canGoBack()) router.back(); else router.replace('/(coach)/(tabs)'); };
   const togglePlayer = (id: string) => setSelectedPlayerIds((current) => current.includes(id) ? current.filter((item) => item !== id) : targetLabel === 'One Player' ? [id] : [...current, id]);
   const assign = async () => {
     if (assigningRef.current) return;
-    const targetType: SessionAssignmentTarget = targetLabel === 'Category' ? 'category' : targetLabel === 'One Player' ? 'player' : 'players'; const targetIds = targetType === 'category' ? ['u13'] : targetType === 'player' ? selectedPlayerIds.slice(0, 1) : selectedPlayerIds;
+    const targetType: SessionAssignmentTarget = targetLabel === 'Category' ? 'category' : targetLabel === 'One Player' ? 'player' : 'players'; const targetIds = targetType === 'category' ? (primarySquad ? [primarySquad.id] : []) : targetType === 'player' ? selectedPlayerIds.slice(0, 1) : selectedPlayerIds;
     if (!targetIds.length) { setError('Select at least one player.'); return; }
     assigningRef.current = true;
     try {
-      const result = await operations.assignSession({ sessionId, targetType, targetIds, assignedById: 'coach-sandeep', assignedByName: 'Sandeep', message: message.trim() || undefined });
+      const result = await operations.assignSession({ sessionId, targetType, targetIds, assignedById: coach?.id ?? '', assignedByName: coach?.name ?? 'Coach', message: message.trim() || undefined });
       if (!result.value) { setError(result.error ?? 'Unable to assign this Session.'); return; }
       showSuccess('Session assigned', 'It now appears on Player Home, Sessions, and Updates.'); back();
     } finally { assigningRef.current = false; }

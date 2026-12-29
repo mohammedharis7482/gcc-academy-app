@@ -17,11 +17,13 @@ import { assessmentAverage } from '@/data/assessments';
 import { coachLayout, coachTabBarMetrics, colors, layout, spacing } from '@/design/tokens';
 import { AcademyPlayer } from '@/types/academy';
 import { useSingleNavigation } from '@/hooks/use-single-navigation';
+import { useCurrentCoach } from '@/hooks/use-current-user';
 
 export default function CoachPlayersScreen() {
+  const { primarySquad } = useCurrentCoach();
   const data = useAcademyData(); const attendance = useAttendanceData(); const assessmentState = useAssessments(); const router = useRouter(); const insets = useSafeAreaInsets();
   const navigateOnce = useSingleNavigation();
-  const [query, setQuery] = useState(''); const [category, setCategory] = useState<RosterCategoryFilter>('U13'); const [status, setStatus] = useState<RosterStatusFilter>('all');
+  const [query, setQuery] = useState(''); const [category, setCategory] = useState<RosterCategoryFilter>(primarySquad?.ageCategory ?? 'All'); const [status, setStatus] = useState<RosterStatusFilter>('all');
   const currentPlayers = useMemo(() => data.players.map((player) => { const summary = attendance.getPlayerSummary(player.id); const latest = assessmentState.getLatestAssessment(player.id); const latestFull = assessmentState.getLatestFullAssessment(player.id); const attendancePlayer = summary ? { ...player, attendance: { ...player.attendance, ...summary }, sessionStatus: summary.currentStatus } : player; return { ...attendancePlayer, latestRating: latestFull ? assessmentAverage(latestFull) ?? attendancePlayer.latestRating : attendancePlayer.latestRating, focus: latest?.developmentGoal?.title ?? latest?.improvementArea ?? attendancePlayer.focus }; }), [assessmentState, attendance, data.players]);
   const categoryPlayers = useMemo(() => category === 'All' ? currentPlayers : currentPlayers.filter((player) => player.category === category), [category, currentPlayers]);
   const filteredPlayers = useMemo(() => {

@@ -63,6 +63,8 @@ export type UserRole = 'player' | 'coach' | 'admin';
 export interface MockSession {
   readonly schemaVersion: 2;
   readonly userId: string;
+  /** The academy record this account belongs to: a player ID (`player-…`) or coach ID (`coach-…`). */
+  readonly profileId?: string;
   readonly role: UserRole;
   readonly displayName: string;
   readonly academyId: string;

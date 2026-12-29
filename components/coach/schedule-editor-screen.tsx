@@ -12,8 +12,9 @@ import { ContentState } from '@/components/states/content-state';
 import { InlineInfoBanner } from '@/components/states/inline-info-banner';
 import { useToast } from '@/components/states/success-toast';
 import { SubpageHeader } from '@/components/profile/profile-shared';
-import { demoConfig } from '@/config/demo';
+import { useAcademyData } from '@/contexts/academy-data-context';
 import { useAcademyOperations } from '@/contexts/academy-operations-context';
+import { useCurrentCoach } from '@/hooks/use-current-user';
 import { coachLayout } from '@/design/tokens';
 
 const categories = ['U10', 'U13', 'U15'] as const;
@@ -23,10 +24,11 @@ const pitches = ['GCC Football Ground', 'GCC Training Pitch 2'] as const;
 type ScheduleSheet = 'category' | 'date' | 'time' | 'pitch' | null;
 
 export function ScheduleEditorScreen({ scheduleId }: { readonly scheduleId?: string }) {
+  const { coach, primarySquad } = useCurrentCoach(); const { squads } = useAcademyData();
   const router = useRouter(); const operations = useAcademyOperations(); const { showSuccess } = useToast();
   const publishingRef = useRef(false);
   const existing = scheduleId ? operations.getSchedule(scheduleId) : undefined;
-  const [category, setCategory] = useState<(typeof categories)[number]>(existing?.categoryName.startsWith('U10') ? 'U10' : existing?.categoryName.startsWith('U15') ? 'U15' : 'U13');
+  const [category, setCategory] = useState<(typeof categories)[number]>(existing?.categoryName.startsWith('U10') ? 'U10' : existing?.categoryName.startsWith('U15') ? 'U15' : existing?.categoryName.startsWith('U13') ? 'U13' : primarySquad?.ageCategory ?? 'U13');
   const [dateLabel, setDateLabel] = useState<(typeof dates)[number]>(dates.includes(existing?.dateLabel as (typeof dates)[number]) ? existing!.dateLabel as (typeof dates)[number] : dates[0]);
   const [time, setTime] = useState<(typeof times)[number]>(times.includes(existing?.time as (typeof times)[number]) ? existing!.time as (typeof times)[number] : times[0]);
   const [pitch, setPitch] = useState<(typeof pitches)[number]>(pitches.includes(existing?.pitch as (typeof pitches)[number]) ? existing!.pitch as (typeof pitches)[number] : pitches[0]);
@@ -36,9 +38,9 @@ export function ScheduleEditorScreen({ scheduleId }: { readonly scheduleId?: str
   if (scheduleId && operations.status === 'ready' && !existing) return <AppScreen><ContentState type="error" icon="calendar-remove-outline" title="Schedule not found" message="This schedule is no longer available." actionLabel="Back to Schedule" onRetry={() => router.replace('/(coach)/(tabs)/schedule')} /></AppScreen>;
   const publish = async () => {
     if (publishingRef.current) return;
-    publishingRef.current = true; setError(undefined); const categoryName = category === 'U13' ? demoConfig.player.category : `${category} ${category === 'U10' ? 'Foundation' : 'Performance'} Squad`;
+    publishingRef.current = true; setError(undefined); const squad = squads.find((item) => item.ageCategory === category); if (!squad) { publishingRef.current = false; setError('This squad is no longer available.'); return; } const categoryName = squad.name;
     try {
-      const result = await operations.publishSchedule({ id: existing?.id, categoryId: category.toLowerCase(), categoryName, date, dateLabel, time, pitch, coachId: 'coach-sandeep', coachName: 'Sandeep', playerCount: 20, note: note.trim() || undefined, status: existing?.status === 'cancelled' ? 'upcoming' : existing?.status ?? 'upcoming' });
+      const result = await operations.publishSchedule({ id: existing?.id, categoryId: squad.id, categoryName, date, dateLabel, time, pitch, coachId: coach?.id ?? '', coachName: coach?.name ?? 'Coach', playerCount: squad.playerCount, note: note.trim() || undefined, status: existing?.status === 'cancelled' ? 'upcoming' : existing?.status ?? 'upcoming' });
       if (!result.value) { setError(result.error ?? 'Unable to save schedule.'); return; }
       showSuccess(existing ? 'Schedule updated' : 'Schedule published', `${categoryName} players can now see this training time.`); router.replace('/(coach)/(tabs)/schedule');
     } finally { publishingRef.current = false; }

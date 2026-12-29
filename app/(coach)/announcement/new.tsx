@@ -14,12 +14,15 @@ import { SubpageHeader } from '@/components/profile/profile-shared';
 import { useAcademyOperations } from '@/contexts/academy-operations-context';
 import { coachLayout } from '@/design/tokens';
 import { AnnouncementAudience, AnnouncementType } from '@/types/operations';
+import { useAcademyData } from '@/contexts/academy-data-context';
+import { useCurrentCoach } from '@/hooks/use-current-user';
 
 const types = ['Match', 'Camp', 'Holiday', 'Schedule Change', 'Academy Event', 'General Notice'] as const;
 const audienceLabels = ['My Category', 'Selected Categories', 'All Players'] as const;
 type AnnouncementSheet = 'type' | 'audience' | null;
 
 export default function NewAnnouncementRoute() {
+  const { coach, squadIds, primarySquad } = useCurrentCoach(); const { squads } = useAcademyData();
   const router = useRouter(); const operations = useAcademyOperations(); const { showSuccess } = useToast();
   const publishingRef = useRef(false);
   const [type, setType] = useState<AnnouncementType>('General Notice'); const [audienceLabel, setAudienceLabel] = useState<(typeof audienceLabels)[number]>('My Category'); const [title, setTitle] = useState(''); const [message, setMessage] = useState(''); const [error, setError] = useState<string>(); const [sheet, setSheet] = useState<AnnouncementSheet>(null);
@@ -31,7 +34,7 @@ export default function NewAnnouncementRoute() {
     publishingRef.current = true;
     const audience: AnnouncementAudience = audienceLabel === 'My Category' ? 'my-category' : audienceLabel === 'Selected Categories' ? 'selected-categories' : 'all-players';
     try {
-      const result = await operations.postAnnouncement({ type, audience, categoryIds: audience === 'all-players' ? ['u10', 'u13', 'u15'] : audience === 'selected-categories' ? ['u13', 'u15'] : ['u13'], title: title.trim(), message: message.trim(), creatorId: 'coach-sandeep', creatorName: 'Sandeep', priority: type === 'Holiday' || type === 'Schedule Change' ? 'important' : 'normal' });
+      const result = await operations.postAnnouncement({ type, audience, categoryIds: audience === 'all-players' ? squads.map((squad) => squad.id) : audience === 'selected-categories' ? squadIds : primarySquad ? [primarySquad.id] : [], title: title.trim(), message: message.trim(), creatorId: coach?.id ?? '', creatorName: coach?.name ?? 'Coach', priority: type === 'Holiday' || type === 'Schedule Change' ? 'important' : 'normal' });
       if (!result.value) { setError(result.error ?? 'Unable to post announcement.'); return; }
       showSuccess('Announcement posted', 'The Player Updates feed has been refreshed.'); back();
     } finally { publishingRef.current = false; }

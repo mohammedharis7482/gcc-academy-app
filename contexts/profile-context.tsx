@@ -73,13 +73,14 @@ function isStoredSession(value: unknown): value is StoredSession {
   if (typeof value !== 'object' || value === null || !('signedInAt' in value) || typeof value.signedInAt !== 'string') return false;
   if ('playerId' in value) return typeof value.playerId === 'string';
   const validStringIds = (ids: unknown) => ids === undefined || (Array.isArray(ids) && ids.every((id) => typeof id === 'string'));
-  return 'schemaVersion' in value && value.schemaVersion === 2 && 'userId' in value && typeof value.userId === 'string' && 'role' in value && (value.role === 'player' || value.role === 'coach' || value.role === 'admin') && 'displayName' in value && typeof value.displayName === 'string' && 'academyId' in value && typeof value.academyId === 'string' && validStringIds('categoryIds' in value ? value.categoryIds : undefined) && validStringIds('assignedSquadIds' in value ? value.assignedSquadIds : undefined);
+  return 'schemaVersion' in value && value.schemaVersion === 2 && 'userId' in value && typeof value.userId === 'string' && (!('profileId' in value) || value.profileId === undefined || typeof value.profileId === 'string') && 'role' in value && (value.role === 'player' || value.role === 'coach' || value.role === 'admin') && 'displayName' in value && typeof value.displayName === 'string' && 'academyId' in value && typeof value.academyId === 'string' && validStringIds('categoryIds' in value ? value.categoryIds : undefined) && validStringIds('assignedSquadIds' in value ? value.assignedSquadIds : undefined);
 }
 
 function migrateSession(session: StoredSession | null): MockSession | null {
   if (!session) return null;
-  if (!('playerId' in session)) return session;
-  return { schemaVersion: 2, userId: session.playerId, role: 'player', displayName: demoConfig.player.name, academyId: 'gcc-chalissery', categoryIds: ['u13'], signedInAt: session.signedInAt };
+  if ('playerId' in session) return { schemaVersion: 2, userId: session.playerId, profileId: mockAuthService.profileIdFor(session.playerId), role: 'player', displayName: demoConfig.player.name, academyId: 'gcc-chalissery', categoryIds: ['u13'], signedInAt: session.signedInAt };
+  if (session.profileId || session.role === 'admin') return session;
+  return { ...session, profileId: mockAuthService.profileIdFor(session.userId) };
 }
 function isPreferences(value: unknown): value is NotificationPreferences { return typeof value === 'object' && value !== null && ['trainingUpdates', 'progressFeedback', 'feeReminders', 'learningRecommendations', 'academyAnnouncements'].every((key) => key in value && typeof value[key as keyof typeof value] === 'boolean'); }
 function isLanguage(value: unknown): value is AppLanguage { return value === 'en'; }
@@ -100,7 +101,7 @@ export function ProfileProvider({ children }: { children: ReactNode }) {
     ]).then(([session, preferences, language]) => {
       dispatch({ type: 'restore-settings', preferences: preferences ?? defaultNotificationPreferences, language: language ?? 'en' });
       const migratedSession = migrateSession(session);
-      if (migratedSession && session && 'playerId' in session) void writeStoredValue(storageKeys.authSession, migratedSession);
+      if (migratedSession && migratedSession !== session) void writeStoredValue(storageKeys.authSession, migratedSession);
       dispatch({ type: 'restore-session', session: migratedSession });
     });
   }, []);

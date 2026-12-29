@@ -24,6 +24,7 @@ import { coachAssessmentSkills, getRecommendedLessonIds } from '@/data/assessmen
 import { coachLayout, colors, layout, spacing } from '@/design/tokens';
 import { AcademyPlayer } from '@/types/academy';
 import { AssessmentDraft, AssessmentMode, AssessmentSkillKey, SkillRatingValue } from '@/types/assessment';
+import { useCurrentCoach } from '@/hooks/use-current-user';
 
 function normalize(value: string | string[] | undefined) { const item = Array.isArray(value) ? value[0] : value; return item?.trim() || undefined; }
 function initialDraft(playerId: string): AssessmentDraft { return { playerId, mode: 'quick-feedback', periodLabel: 'Monthly Review', skillRatings: {}, strength: '', improvementArea: '', customStrength: '', customImprovement: '', comment: '', recommendedLessonIds: [] }; }
@@ -50,8 +51,9 @@ export default function CoachFeedbackEntryScreen() {
 function InvalidPlayer() { const router = useRouter(); return <AppScreen withTabBarClearance={false}><ContentState type="error" title="Player not found" message="This player ID is missing or is not part of the academy roster." actionLabel="Choose a player" onRetry={() => router.replace('/(coach)/feedback')} /></AppScreen>; }
 
 function PlayerSelector({ onSelect }: { readonly onSelect: (player: AcademyPlayer) => void }) {
+  const { primarySquad } = useCurrentCoach();
   const { getPlayer } = useAcademyData();
-  const data = useAcademyData(); const router = useRouter(); const insets = useSafeAreaInsets(); const [query, setQuery] = useState(''); const [category, setCategory] = useState<RosterCategoryFilter>('U13');
+  const data = useAcademyData(); const router = useRouter(); const insets = useSafeAreaInsets(); const [query, setQuery] = useState(''); const [category, setCategory] = useState<RosterCategoryFilter>(primarySquad?.ageCategory ?? 'All');
   const players = useMemo(() => searchPlayers(category === 'All' ? data.players : data.players.filter((player) => player.category === category), query), [category, data.players, query]);
   const recentIds = ['player-ayaan', 'player-u13-02', 'player-u13-06', 'player-u10-01'];
   const recent = recentIds.flatMap((id) => { const player = getPlayer(id); return player ? [player] : []; });
