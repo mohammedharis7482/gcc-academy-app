@@ -35,3 +35,22 @@ export const progressDashboardMock: ProgressDashboard = {
   currentGoal: { id: 'weak-foot-100', title: '100 weak-foot passes', description: 'Complete controlled wall passes before the next technical review.', current: 64, target: 100, dueDate: '25 July' },
   recommendedLesson: { id: 'weak-foot-passing-drill', title: 'Weak-foot Passing Drill', category: 'Technical', durationMinutes: 6, reason: 'Recommended from your latest coach review' },
 };
+
+/**
+ * Live builds: the starting point before a player has any records. Every value is neutral, so
+ * Progress never shows another player's scripted history; live records fill it in.
+ */
+export function emptyProgressDashboard(playerName: string): ProgressDashboard {
+  return {
+    playerName,
+    updatedAt: 'No coach review yet',
+    overall: { score: 0, changePercent: 0, label: 'Awaiting first review', summary: 'Your coach adds a first assessment after your opening sessions.' },
+    attendance: { percentage: 0, attendedSessions: 0, totalSessions: 0, currentStreak: 0 },
+    skillRatings: [],
+    monthlyDevelopment: [],
+    feedback: [],
+    achievements: [],
+    currentGoal: { id: 'no-goal', title: 'No goal set yet', description: 'Your coach sets a development goal at your first review.', current: 0, target: 1, dueDate: 'after your first review' },
+    recommendedLesson: { id: 'ball-control-basics', title: 'Ball Control Basics', category: 'Technical', durationMinutes: 8, reason: 'A good first Academy Session' },
+  };
+}

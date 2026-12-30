@@ -10,6 +10,7 @@ import { InlineInfoBanner } from '@/components/states/inline-info-banner';
 import { PageHeaderSkeleton, SummaryCardSkeleton } from '@/components/states/loading-skeletons';
 import { useAttendanceData, useAttendanceDraft } from '@/contexts/attendance-context';
 import { julyAttendance } from '@/data/progress-details';
+import { backendConfig } from '@/config/backend';
 import { colors, layout, radius, spacing } from '@/design/tokens';
 import { useCurrentPlayer } from '@/hooks/use-current-user';
 import { AttendanceSession } from '@/types/progress';
@@ -18,7 +19,7 @@ export default function AttendanceDetailScreen() {
   const { player, headCoach } = useCurrentPlayer(); const playerId = player?.id ?? ''; const coachName = headCoach?.name ?? '';
   const router = useRouter(); const attendance = useAttendanceData(); const attendanceDraft = useAttendanceDraft(); const summary = attendance.getPlayerSummary(playerId); const submitted = attendance.getPlayerHistory(playerId);
   const back = () => { if (router.canGoBack()) router.back(); else router.replace('/(tabs)/progress'); };
-  const sessions = new Map<string, AttendanceSession>(julyAttendance.sessions.map((session) => [session.id, session]));
+  const sessions = new Map<string, AttendanceSession>((backendConfig.isLive ? [] : julyAttendance.sessions).map((session) => [session.id, session]));
   submitted.forEach(({ session, entry }) => { if (entry.status !== 'not-marked') sessions.set(session.id, { id: session.id, date: session.displayDate.replace(' 2026', ''), time: session.timeLabel, coachName, status: entry.status, note: entry.note }); });
   const history = [...sessions.values()];
   if (attendance.loadStatus === 'loading') return <AppScreen withTabBarClearance={false}><View style={styles.loading}><PageHeaderSkeleton /><SummaryCardSkeleton /><SummaryCardSkeleton /></View></AppScreen>;

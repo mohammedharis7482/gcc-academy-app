@@ -2,7 +2,7 @@ import { createContext, ReactNode, useCallback, useContext, useEffect, useMemo, 
 
 import { useAcademyOperations } from '@/contexts/academy-operations-context';
 import { backendConfig } from '@/config/backend';
-import { useLiveAccount } from '@/hooks/use-current-user';
+import { useLiveAccount } from '@/hooks/use-live-account';
 import { liveErrorMessage } from '@/services/live-academy-records';
 import { loadPlans, SavedPlanFields, savePlan as savePlanLive } from '@/services/live-training';
 import { planTemplateForSchedule } from '@/data/coach-training';

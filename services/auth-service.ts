@@ -1,5 +1,6 @@
 import { backendConfig, isBackendConfigured } from '@/config/backend';
 import { mockAuthService } from '@/services/mock-auth-service';
+import { listChildren } from '@/services/live-player';
 import { getSupabase } from '@/services/supabase';
 import { MockSession, SignInCredentials, UserRole } from '@/types/profile';
 
@@ -62,11 +63,10 @@ async function buildLiveSession(): Promise<SignInResult> {
 
   if (role === 'player') {
     // A parent signs in for their children; the first child opens by default (decision D3).
-    const { data: children, error: childError } = await supabase.from('players').select('id, player_code, squad_id').order('player_code').limit(1);
-    if (childError) return { error: 'network' };
-    const child = children?.[0];
+    let child: { id: string; playerCode: string; squadId: string } | undefined;
+    try { const found = (await listChildren())[0]; child = found && { id: found.id, playerCode: found.playerCode, squadId: found.squadId }; } catch { return { error: 'network' }; }
     if (!child) return { error: 'no-profile' };
-    return { session: { ...base, userId: child.player_code, profileId: child.id, categoryIds: [child.squad_id] } };
+    return { session: { ...base, userId: child.playerCode, profileId: child.id, categoryIds: [child.squadId] } };
   }
   if (role === 'coach') {
     // The coach record behind this login; coaches can read their own row.

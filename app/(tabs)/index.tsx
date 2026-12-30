@@ -17,6 +17,7 @@ import { HeroCardSkeleton, ListRowSkeleton, PageHeaderSkeleton, SummaryCardSkele
 import { assessmentAverage } from '@/data/assessments';
 import { getLessonById, getSessionTopic } from '@/data/learning';
 import { homeDashboardMock } from '@/data/home';
+import { backendConfig } from '@/config/backend';
 import { latestAssessmentId } from '@/data/progress-details';
 import { useAcademyOperations } from '@/contexts/academy-operations-context';
 import { useAssessments } from '@/contexts/assessment-context';
@@ -39,9 +40,10 @@ export default function HomeScreen() {
   const nextTraining = schedule ? { id: schedule.id, relativeDay: schedule.date === '2026-07-11' ? 'Today' : 'Next', date: schedule.dateLabel, time: schedule.time, venue: schedule.pitch, coachName: `Coach ${schedule.coachName}`, category: schedule.categoryName, countdown: 'Published schedule', focus: schedule.note, status: schedule.status } as const : null;
   const assignments = operations.getAssignmentsForPlayer(playerId, squadId); const latestAssignment = assignments[0]; const assignedSession = latestAssignment ? getLessonById(latestAssignment.sessionId) : undefined; const assignedProgress = assignedSession ? learning.getProgress(assignedSession) : undefined;
   const assignedVideo = assignedSession && assignedProgress ? { id: assignedSession.id, title: assignedSession.title, type: getSessionTopic(assignedSession), coachName: latestAssignment.assignedByName, durationMinutes: assignedSession.durationMinutes, watchedMinutes: assignedProgress.watchedMinutes } : null;
-  const dynamicFeedback = latestAssessment ? { id: latestAssessment.id, coachName, coachRole: headCoach?.roleTitle ?? 'Coach', date: new Date(latestAssessment.createdAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric' }), text: latestAssessment.comment, focus: latestAssessment.improvementArea } : homeDashboardMock.latestFeedback;
-  const rating = latestFull ? assessmentAverage(latestFull) ?? homeDashboardMock.progress.coachRating : homeDashboardMock.progress.coachRating;
-  const latestUpdate = updates.updates[0] ? { id: updates.updates[0].id, title: updates.updates[0].title, summary: updates.updates[0].preview, publishedAt: updates.updates[0].relativeTime } : homeDashboardMock.latestUpdate;
+  const dynamicFeedback = latestAssessment ? { id: latestAssessment.id, coachName, coachRole: headCoach?.roleTitle ?? 'Coach', date: new Date(latestAssessment.createdAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric' }), text: latestAssessment.comment, focus: latestAssessment.improvementArea } : backendConfig.isLive ? null : homeDashboardMock.latestFeedback;
+  const fallbackRating = backendConfig.isLive ? 0 : homeDashboardMock.progress.coachRating;
+  const rating = latestFull ? assessmentAverage(latestFull) ?? fallbackRating : fallbackRating;
+  const latestUpdate = updates.updates[0] ? { id: updates.updates[0].id, title: updates.updates[0].title, summary: updates.updates[0].preview, publishedAt: updates.updates[0].relativeTime } : backendConfig.isLive ? null : homeDashboardMock.latestUpdate;
   const openPerformance = () => navigateOnce(() => latestAssessment?.mode === 'quick-feedback' ? router.push({ pathname: '/progress/feedback/[feedbackId]', params: { feedbackId: latestAssessment.id } }) : router.push({ pathname: '/progress/assessment/[assessmentId]', params: { assessmentId: latestAssessment?.id ?? latestAssessmentId } }));
   const loading = attendance.loadStatus === 'loading' || assessments.status === 'loading' || learning.loadState === 'loading' || operations.status === 'loading' || updates.status === 'loading';
   const partialError = attendance.loadStatus === 'error' || assessments.status === 'error' || operations.status === 'error' || updates.status === 'error';

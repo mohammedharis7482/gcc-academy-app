@@ -1,8 +1,10 @@
-import { createContext, ReactNode, useCallback, useContext, useEffect, useMemo, useReducer } from 'react';
+import { createContext, ReactNode, useCallback, useContext, useEffect, useMemo, useReducer, useState } from 'react';
 
 import { demoConfig } from '@/config/demo';
 import { defaultNotificationPreferences } from '@/data/profile';
+import { backendConfig } from '@/config/backend';
 import { authService, SignInError, SignInResult } from '@/services/auth-service';
+import { ChildSummary, listChildren, loadPreferences, saveLanguage, savePreferences } from '@/services/live-player';
 import { mockAuthService } from '@/services/mock-auth-service';
 import { AppLanguage, MockSession, NotificationPreferenceKey, NotificationPreferences, SignInCredentials } from '@/types/profile';
 import { readStoredValue, removeStoredValue, storageKeys, writeStoredValue } from '@/utils/app-storage';
@@ -35,6 +37,10 @@ interface ProfileContextValue extends ProfileState {
   verifyPhoneCode: (phone: string, code: string) => Promise<SignInResult>;
   logout: () => Promise<void>;
   readonly authMode: 'demo' | 'live';
+  /** Live parents: every child linked to the account (decision D3). Empty for staff and demo builds. */
+  readonly children: readonly ChildSummary[];
+  /** Live parents: show another linked child's records across the app. */
+  switchChild: (playerId: string) => Promise<void>;
   readonly isAuthenticated: boolean;
 }
 
@@ -131,8 +137,33 @@ export function ProfileProvider({ children }: { children: ReactNode }) {
     const next = { ...state.preferences, [key]: !state.preferences[key] };
     dispatch({ type: 'toggle-preference', key });
     void writeStoredValue(storageKeys.notificationSettings, next);
-  }, [state.preferences]);
-  const setLanguage = useCallback((language: AppLanguage) => { dispatch({ type: 'set-language', language }); void writeStoredValue(storageKeys.language, language); }, []);
+    if (backendConfig.isLive && state.session) void savePreferences(next).catch(() => undefined);
+  }, [state.preferences, state.session]);
+  const setLanguage = useCallback((language: AppLanguage) => {
+    dispatch({ type: 'set-language', language }); void writeStoredValue(storageKeys.language, language);
+    if (backendConfig.isLive && state.session) void saveLanguage(language).catch(() => undefined);
+  }, [state.session]);
+
+  // Live: settings and (for parents) the list of children belong to the account, so load them after sign-in.
+  const [linkedChildren, setLinkedChildren] = useState<readonly ChildSummary[]>([]);
+  const liveUser = backendConfig.isLive ? state.session?.authUserId ?? null : null;
+  const liveRole = state.session?.role;
+  useEffect(() => {
+    if (!liveUser) { setLinkedChildren([]); return; }
+    let active = true;
+    void loadPreferences().then(({ preferences, language }) => {
+      if (active && preferences) dispatch({ type: 'restore-settings', preferences, language: language ?? 'en' });
+    }).catch(() => undefined);
+    if (liveRole === 'player') void listChildren().then((found) => { if (active) setLinkedChildren(found); }).catch(() => undefined);
+    return () => { active = false; };
+  }, [liveRole, liveUser]);
+  const switchChild = useCallback(async (playerId: string) => {
+    const child = linkedChildren.find((item) => item.id === playerId);
+    if (!child || !state.session) return;
+    const next: MockSession = { ...state.session, userId: child.playerCode, profileId: child.id, categoryIds: [child.squadId] };
+    await writeStoredValue(storageKeys.authSession, next);
+    dispatch({ type: 'sign-in', session: next });
+  }, [linkedChildren, state.session]);
   const resetSettings = useCallback(() => {
     dispatch({ type: 'reset-settings' });
     void writeStoredValue(storageKeys.notificationSettings, defaultNotificationPreferences);
@@ -154,7 +185,7 @@ export function ProfileProvider({ children }: { children: ReactNode }) {
     dispatch({ type: 'logout' });
   }, []);
   const isAuthenticated = state.session !== null;
-  const value = useMemo(() => ({ ...state, isAuthenticated, togglePreference, setLanguage, resetSettings, signIn, requestPhoneCode, verifyPhoneCode, logout, authMode: authService.mode }), [isAuthenticated, logout, requestPhoneCode, verifyPhoneCode, resetSettings, setLanguage, signIn, state, togglePreference]);
+  const value = useMemo(() => ({ ...state, isAuthenticated, togglePreference, setLanguage, resetSettings, signIn, requestPhoneCode, verifyPhoneCode, logout, authMode: authService.mode, children: linkedChildren, switchChild }), [linkedChildren, switchChild, isAuthenticated, logout, requestPhoneCode, verifyPhoneCode, resetSettings, setLanguage, signIn, state, togglePreference]);
   return <ProfileContext.Provider value={value}>{children}</ProfileContext.Provider>;
 }
 

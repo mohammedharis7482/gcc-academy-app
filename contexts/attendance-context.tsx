@@ -6,7 +6,8 @@ import { alignEntriesToRoster, createInitialDraft, defaultSessionForSquad, initi
 import { attendanceService } from '@/services/attendance-service';
 import { liveErrorMessage } from '@/services/live-academy-records';
 import { loadAttendance, saveAttendance } from '@/services/live-training';
-import { useCurrentCoach, useLiveAccount } from '@/hooks/use-current-user';
+import { useCurrentCoach } from '@/hooks/use-current-user';
+import { useLiveAccount } from '@/hooks/use-live-account';
 import { backendConfig } from '@/config/backend';
 import { AttendanceLoadStatus, AttendanceSessionDefinition, AttendanceStatus, AttendanceSummary, PlayerAttendanceComputed, PlayerAttendanceEntry, PlayerSubmittedAttendance, SessionAttendance } from '@/types/attendance';
 import { demoTimestamp } from '@/utils/demo-clock';

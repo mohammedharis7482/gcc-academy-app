@@ -3,6 +3,9 @@ import { createContext, Dispatch, ReactNode, useCallback, useContext, useEffect,
 import { updatesService } from '@/services/updates-service';
 import { AcademyCommunicationUpdate, UpdatesAction, UpdatesState } from '@/types/updates';
 import { readStoredValue, storageKeys, writeStoredValue } from '@/utils/app-storage';
+import { backendConfig } from '@/config/backend';
+import { useLiveAccount } from '@/hooks/use-live-account';
+import { loadReadIds, saveReadIds } from '@/services/live-player';
 
 interface UpdatesContextValue {
   readonly updates: readonly AcademyCommunicationUpdate[];
@@ -62,8 +65,15 @@ const UpdatesContext = createContext<UpdatesContextValue | undefined>(undefined)
 
 function isReadIds(value: unknown): value is readonly string[] { return Array.isArray(value) && value.every((item) => typeof item === 'string'); }
 
-async function loadUpdates(dispatch: Dispatch<UpdatesAction>) {
+async function loadUpdates(dispatch: Dispatch<UpdatesAction>, liveAccount: string | null) {
   dispatch({ type: 'loading' });
+  if (backendConfig.isLive) {
+    // Live: the feed is built only from live records (the sync channels); read state comes from the backend.
+    if (!liveAccount) { dispatch({ type: 'load-success', updates: [], readIds: new Set() }); return; }
+    try { dispatch({ type: 'load-success', updates: [], readIds: new Set(await loadReadIds()) }); }
+    catch { dispatch({ type: 'load-error' }); }
+    return;
+  }
   try {
     const [updates, storedIds] = await Promise.all([updatesService.getUpdates(), readStoredValue(storageKeys.updatesReadState, isReadIds)]);
     const validIds = new Set(updates.map((update) => update.id));
@@ -78,11 +88,16 @@ async function loadUpdates(dispatch: Dispatch<UpdatesAction>) {
 
 export function UpdatesProvider({ children }: { children: ReactNode }) {
   const [state, dispatch] = useReducer(updatesReducer, initialState);
-  useEffect(() => { void loadUpdates(dispatch); }, []);
+  const liveAccount = useLiveAccount();
+  useEffect(() => { void loadUpdates(dispatch, liveAccount); }, [liveAccount]);
   const isRead = useCallback((updateId: string) => state.readIds.has(updateId), [state.readIds]);
   // Read state is written only once the stored state has loaded and been merged in, so an early tap cannot overwrite it.
   const loaded = state.status !== 'loading';
-  const persistIds = useCallback((ids: ReadonlySet<string>) => { if (loaded) void writeStoredValue(storageKeys.updatesReadState, [...ids]); }, [loaded]);
+  const persistIds = useCallback((ids: ReadonlySet<string>) => {
+    if (!loaded) return;
+    if (backendConfig.isLive) { void saveReadIds([...ids].filter((id) => !state.readIds.has(id))).catch(() => undefined); return; }
+    void writeStoredValue(storageKeys.updatesReadState, [...ids]);
+  }, [loaded, state.readIds]);
   const markRead = useCallback((updateId: string) => {
     if (state.readIds.has(updateId)) return;
     const next = new Set([...state.readIds, updateId]);
@@ -111,7 +126,7 @@ export function UpdatesProvider({ children }: { children: ReactNode }) {
   const syncAcademyRecordUpdates = useCallback((updates: readonly AcademyCommunicationUpdate[]) => {
     dispatch({ type: 'sync-academy-record-updates', updates });
   }, []);
-  const retry = useCallback(() => { void loadUpdates(dispatch); }, []);
+  const retry = useCallback(() => { void loadUpdates(dispatch, liveAccount); }, [liveAccount]);
   const unreadCount = state.updates.reduce((count, update) => count + (state.readIds.has(update.id) ? 0 : 1), 0);
   const value = useMemo(() => ({ updates: state.updates, status: state.status, unreadCount, isRead, markRead, markAllRead, resetReadState, syncAssessmentUpdates, syncTrainingUpdates, syncOperationUpdates, syncAcademyRecordUpdates, retry }), [isRead, markAllRead, markRead, resetReadState, retry, state.status, state.updates, syncAcademyRecordUpdates, syncAssessmentUpdates, syncOperationUpdates, syncTrainingUpdates, unreadCount]);
   return <UpdatesContext.Provider value={value}>{children}</UpdatesContext.Provider>;

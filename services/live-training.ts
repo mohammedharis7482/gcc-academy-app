@@ -1,3 +1,4 @@
+import { dateLabel } from '@/config/billing';
 import { parseTimeRange } from '@/data/attendance';
 import { getSupabase } from '@/services/supabase';
 import { AssessmentDevelopmentGoal, AssessmentPeriod, CoachAssessment, SkillAssessmentValue } from '@/types/assessment';
@@ -101,7 +102,7 @@ export async function loadOperations(): Promise<AcademyOperationsPayload> {
     return [{
       id: row.id, sessionId: slug, targetType: squadTargets.length ? 'category' as const : playerTargets.length === 1 ? 'player' as const : 'players' as const,
       targetIds: [...squadTargets, ...playerTargets], assignedById: row.assigned_by, assignedByName: coachName.get(row.assigned_by) ?? 'Coach',
-      assignedAt: row.created_at, ...(row.message ? { message: row.message } : {}), ...(row.due_date ? { dueDate: row.due_date } : {}), source: 'coach-created' as const,
+      assignedAt: row.created_at, ...(row.message ? { message: row.message } : {}), ...(row.due_date ? { dueDate: dateLabel(row.due_date) } : {}), source: 'coach-created' as const,
     }];
   });
   return { schedules, announcements: coachPosts, assignments: videoAssignments };

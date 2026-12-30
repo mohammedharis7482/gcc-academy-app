@@ -2,7 +2,7 @@
 # Runs every Phase 0 check against the served web build.
 cd "$(dirname "$0")"
 node smoke-tabs.mjs
-for t in roster identity fees staff-notice training seed clock; do
+for t in roster identity fees staff-notice training seed clock session-links; do
   out=$(node smoke-$t.mjs)
   pass=$(echo "$out" | grep -cE '^PASS|"ok": true')
   fail=$(echo "$out" | grep -cE '^FAIL|"ok": false')

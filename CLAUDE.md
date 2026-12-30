@@ -23,8 +23,10 @@ Three roles share one app:
   Academy records (members, guardians, squads, coaches, fees, money, approvals, Admin
   announcements) load from the backend in `services/live-academy-records.ts`, converted to
   the same types the screens use. Sessions, coach updates, Session assignments, attendance,
-  feedback and training plans load from `services/live-training.ts`. Learning progress and the
-  rest of the Player Updates feed still use local data until Phase 4c
+  feedback and training plans load from `services/live-training.ts`; Session progress, read
+  state, notification settings and a parent's children from `services/live-player.ts`. Live
+  builds never show scripted demo content: the Updates feed is built only from live records,
+  and Home and Progress start from neutral values
 
 The backend is in `supabase/` (Phase 2). Network calls go only through the Supabase client in
 `services/`; screens and components never call it directly.
@@ -75,6 +77,12 @@ app/
   (coach)/    role === 'coach'
   (admin)/    role === 'admin'
 ```
+
+**Never give a root (Player) route the same path as a route inside `(coach)` or `(admin)`.**
+The router resolves an unprefixed path such as `/sessions/[sessionId]` to the group route,
+which is blocked for a signed-in player, so the tap silently does nothing. This happened to
+the Coach Session screen, now `(coach)/academy-session/[sessionId]`. Links into a group always
+name it: `/(coach)/…`, `/(admin)/…`. `scripts/e2e/smoke-session-links.mjs` guards this.
 
 **The rule that matters:** a route group contributes no URL segment. `(tabs)/index.tsx`,
 `(coach)/(tabs)/index.tsx`, and `(admin)/(tabs)/index.tsx` all claim `/`. This is safe
@@ -307,8 +315,8 @@ media and notifications → payments → content → device QA and release.
 
 - Session video chain starts at Coach assignment: there is no Admin video upload or
   library yet (planned with media in Phase 5)
-- Home and Progress fall back to Ayaan's scripted history (`homeDashboardMock`,
-  `progressDashboardMock`) where a player has no live records yet
+- Demo builds still fall back to Ayaan's scripted history on Home and Progress (live builds
+  start from neutral values)
 - Only three demo accounts can sign in. Members enrolled by the Admin appear for
   coaches but cannot sign in until real authentication (Phase 3)
 - Admin attendance percentages come from seed data; Coach-saved attendance does not
