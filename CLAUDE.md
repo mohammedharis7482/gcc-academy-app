@@ -22,8 +22,9 @@ Three roles share one app:
 - `live`: real sign-in through Supabase (`services/auth-service.ts`, `services/supabase.ts`).
   Academy records (members, guardians, squads, coaches, fees, money, approvals, Admin
   announcements) load from the backend in `services/live-academy-records.ts`, converted to
-  the same types the screens use. Coach operations, attendance, assessments, training plans,
-  learning and the Updates feed still use local data until Phases 4b and 4c
+  the same types the screens use. Sessions, coach updates, Session assignments, attendance,
+  feedback and training plans load from `services/live-training.ts`. Learning progress and the
+  rest of the Player Updates feed still use local data until Phase 4c
 
 The backend is in `supabase/` (Phase 2). Network calls go only through the Supabase client in
 `services/`; screens and components never call it directly.

@@ -1,5 +1,6 @@
 import { useMemo } from 'react';
 
+import { backendConfig } from '@/config/backend';
 import { useAcademyData } from '@/contexts/academy-data-context';
 import { useAdminData } from '@/contexts/admin-data-context';
 import { useProfile } from '@/contexts/profile-context';
@@ -54,4 +55,14 @@ export function useCurrentCoach(): CurrentCoach {
       .sort((a, b) => Number(b.headCoachId === coach.id) - Number(a.headCoachId === coach.id));
     return { coach, squads: assigned, squadIds: assigned.map((squad) => squad.id), primarySquad: assigned[0] };
   }, [getCoach, session, squads]);
+}
+
+/**
+ * Live builds: the signed-in auth user, or null when signed out. Providers that load from the backend
+ * reload when this changes, because what the backend returns depends on who is signed in.
+ * Demo builds always return null (their data does not depend on the account).
+ */
+export function useLiveAccount(): string | null {
+  const { session } = useProfile();
+  return backendConfig.isLive ? session?.authUserId ?? null : null;
 }

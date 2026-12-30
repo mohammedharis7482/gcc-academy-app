@@ -1,6 +1,10 @@
 import { createContext, ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 
 import { useAcademyOperations } from '@/contexts/academy-operations-context';
+import { backendConfig } from '@/config/backend';
+import { useLiveAccount } from '@/hooks/use-current-user';
+import { liveErrorMessage } from '@/services/live-academy-records';
+import { loadPlans, SavedPlanFields, savePlan as savePlanLive } from '@/services/live-training';
 import { planTemplateForSchedule } from '@/data/coach-training';
 import { trainingPlanService } from '@/services/training-plan-service';
 import { CoachTrainingPlan } from '@/types/training';
@@ -9,6 +13,9 @@ import { useUpdates } from '@/contexts/updates-context';
 import { demoTimestamp } from '@/utils/demo-clock';
 
 type TrainingPlanStatus = 'loading' | 'ready' | 'error';
+const isLive = backendConfig.isLive;
+/** Demo builds store whole plans; live builds store the coach's choices (SavedPlanFields). */
+type StoredPlan = CoachTrainingPlan | SavedPlanFields;
 interface SaveTrainingResult { readonly plan?: CoachTrainingPlan; readonly error?: string }
 interface TrainingPlanContextValue {
   readonly plans: readonly CoachTrainingPlan[];
@@ -31,17 +38,27 @@ function toUpdate(plan: CoachTrainingPlan): AcademyCommunicationUpdate | null {
 }
 
 export function TrainingPlanProvider({ children }: { readonly children: ReactNode }) {
-  const { syncTrainingUpdates } = useUpdates(); const [plans, setPlans] = useState<readonly CoachTrainingPlan[]>([]); const plansRef = useRef(plans); const savingRef = useRef(false); const loadedRef = useRef(false); const [status, setStatus] = useState<TrainingPlanStatus>('loading'); const [isSaving, setIsSaving] = useState(false); const [storageWarning, setStorageWarning] = useState(false);
+  const { syncTrainingUpdates } = useUpdates(); const [plans, setPlans] = useState<readonly StoredPlan[]>([]); const plansRef = useRef(plans); const savingRef = useRef(false); const loadedRef = useRef(false); const [status, setStatus] = useState<TrainingPlanStatus>('loading'); const [isSaving, setIsSaving] = useState(false); const [storageWarning, setStorageWarning] = useState(false);
   useEffect(() => { plansRef.current = plans; }, [plans]);
-  const load = useCallback(async () => { setStatus('loading'); const result = await trainingPlanService.load(); loadedRef.current = true; setPlans(result.plans); setStorageWarning(result.failed); setStatus(result.failed ? 'error' : 'ready'); }, []);
+  const liveAccount = useLiveAccount();
+  const load = useCallback(async () => {
+    setStatus('loading');
+    if (isLive) {
+      if (!liveAccount) { setPlans([]); plansRef.current = []; loadedRef.current = false; setStatus('ready'); return; }
+      try { const loaded = await loadPlans(); setPlans(loaded); plansRef.current = loaded; loadedRef.current = true; setStatus('ready'); } catch { setStatus('error'); }
+      return;
+    }
+    const result = await trainingPlanService.load(); loadedRef.current = true; setPlans(result.plans); setStorageWarning(result.failed); setStatus(result.failed ? 'error' : 'ready');
+  }, [liveAccount]);
   useEffect(() => { void load(); }, [load]);
-  useEffect(() => { syncTrainingUpdates(plans.flatMap((plan) => { const update = toUpdate(plan); return update ? [update] : []; })); }, [plans, syncTrainingUpdates]);
   // Every scheduled session has a plan: the coach's saved plan, or the template for that schedule.
   const { schedules } = useAcademyOperations();
   const allPlans = useMemo(() => {
     const saved = new Map(plans.map((plan) => [plan.sessionId, plan]));
-    return schedules.map((schedule) => saved.get(schedule.id) ?? planTemplateForSchedule(schedule));
+    // A saved plan holds the coach's choices; the session details always come from the schedule.
+    return schedules.map((schedule) => { const stored = saved.get(schedule.id); return stored ? { ...planTemplateForSchedule(schedule), ...stored, source: 'coach-saved' as const } : planTemplateForSchedule(schedule); });
   }, [plans, schedules]);
+  useEffect(() => { syncTrainingUpdates(allPlans.flatMap((plan) => { const update = toUpdate(plan); return update ? [update] : []; })); }, [allPlans, syncTrainingUpdates]);
   const getPlan = useCallback((sessionId: string) => allPlans.find((plan) => plan.sessionId === sessionId), [allPlans]);
   const getAssignedLessonIds = useCallback((squadId: string) => [...new Set(allPlans.filter((plan) => plan.squadId === squadId && plan.status !== 'cancelled').flatMap((plan) => plan.assignedLessonIds))], [allPlans]);
   const savePlan = useCallback(async (input: CoachTrainingPlan): Promise<SaveTrainingResult> => {
@@ -50,12 +67,17 @@ export function TrainingPlanProvider({ children }: { readonly children: ReactNod
     if (input.focusAreaIds.length > 3) return { error: 'Choose no more than three focus areas.' };
     if (input.assignedLessonIds.length > 2) return { error: 'Choose no more than two lessons.' };
     if (input.notes.length > 200) return { error: 'Keep Coach notes within 200 characters.' };
-    savingRef.current = true; setIsSaving(true); const plan: CoachTrainingPlan = { ...input, savedAt: demoTimestamp(), source: 'coach-saved' }; const next = [plan, ...plansRef.current.filter((item) => item.sessionId !== plan.sessionId)]; const saved = await trainingPlanService.save(next);
+    savingRef.current = true; setIsSaving(true); const plan: CoachTrainingPlan = { ...input, savedAt: demoTimestamp(), source: 'coach-saved' };
+    if (isLive) {
+      try { await savePlanLive(plan); const loaded = await loadPlans(); setPlans(loaded); plansRef.current = loaded; setStorageWarning(false); return { plan }; }
+      catch (error) { setStorageWarning(true); return { error: liveErrorMessage(error, 'The session could not be saved. Your draft remains available.') }; }
+      finally { savingRef.current = false; setIsSaving(false); }
+    } const next = [plan, ...plansRef.current.filter((item) => item.sessionId !== plan.sessionId)]; const saved = await trainingPlanService.save(next as readonly CoachTrainingPlan[]);
     if (saved) { setPlans(next); plansRef.current = next; setStorageWarning(false); }
     else setStorageWarning(true);
     savingRef.current = false; setIsSaving(false); return saved ? { plan } : { error: 'The session could not be saved to this device. Your draft remains available.' };
   }, []);
-  const resetTrainingPlans = useCallback(async () => { setPlans([]); plansRef.current = []; await trainingPlanService.save([]); }, []);
+  const resetTrainingPlans = useCallback(async () => { if (isLive) return; setPlans([]); plansRef.current = []; await trainingPlanService.save([]); }, []);
   const value = useMemo(() => ({ plans: allPlans, status, isSaving, storageWarning, getPlan, getAssignedLessonIds, savePlan, retry: load, resetTrainingPlans }), [allPlans, getAssignedLessonIds, getPlan, isSaving, load, resetTrainingPlans, savePlan, status, storageWarning]);
   return <TrainingPlanContext.Provider value={value}>{children}</TrainingPlanContext.Provider>;
 }

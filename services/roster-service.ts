@@ -35,7 +35,8 @@ function newMemberPlayer(member: AdminMember): AcademyPlayer {
     dominantFoot: 'Not recorded',
     joiningDate: member.enrolledOn,
     avatar: null,
-    attendance: { percentage: 0, present: 0, absent: 0, late: 0, currentStatus: 'not-marked', lastAttendanceDate: 'No sessions yet' },
+    // Live members carry the backend's attendance percentage; Admin-enrolled demo members start at 0.
+    attendance: { percentage: member.attendancePercent, present: 0, absent: 0, late: 0, currentStatus: 'not-marked', lastAttendanceDate: member.attendancePercent ? 'Recorded' : 'No sessions yet' },
     latestRating: 0,
     focus: 'Settling in',
     goalTarget: 'First assessment pending',

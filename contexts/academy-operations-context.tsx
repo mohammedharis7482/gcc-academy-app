@@ -1,7 +1,12 @@
 import { createContext, ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 
 import { useUpdates } from '@/contexts/updates-context';
-import { useCurrentPlayer } from '@/hooks/use-current-user';
+import { useAcademyData } from '@/contexts/academy-data-context';
+import { useAdminData } from '@/contexts/admin-data-context';
+import { backendConfig } from '@/config/backend';
+import { useCurrentPlayer, useLiveAccount } from '@/hooks/use-current-user';
+import { liveErrorMessage } from '@/services/live-academy-records';
+import { liveOperationsWrites, loadOperations } from '@/services/live-training';
 import { getLessonById } from '@/data/learning';
 import { seedAcademyOperations } from '@/data/operations';
 import { operationsService } from '@/services/operations-service';
@@ -10,6 +15,8 @@ import { AcademyOperationsPayload, AcademySchedule, AcademySessionAssignment, Co
 import { demoTimestamp } from '@/utils/demo-clock';
 
 type OperationsStatus = 'loading' | 'ready' | 'error';
+const isLive = backendConfig.isLive;
+const emptyOperations: AcademyOperationsPayload = { schedules: [], announcements: [], assignments: [] };
 type ScheduleInput = Omit<AcademySchedule, 'id' | 'publishedAt' | 'source' | 'notifiedAt'> & { readonly id?: string };
 type AnnouncementInput = Omit<CoachAnnouncement, 'id' | 'publishedAt' | 'source'>;
 type AssignmentInput = Omit<AcademySessionAssignment, 'id' | 'assignedAt' | 'source'>;
@@ -63,25 +70,59 @@ function operationUpdates(payload: AcademyOperationsPayload, viewer: UpdateViewe
 export function AcademyOperationsProvider({ children }: { readonly children: ReactNode }) {
   const { syncOperationUpdates } = useUpdates();
   const { player, squad } = useCurrentPlayer();
+  const liveAccount = useLiveAccount();
+  const academyId = useAdminData().directory.profile.id;
+  const { squads } = useAcademyData();
+  const squadIds = useMemo(() => squads.map((item) => item.id), [squads]);
   const viewer = useMemo<UpdateViewer | null>(() => player && squad ? { playerId: player.id, squadId: squad.id, squadName: squad.name } : null, [player, squad]);
   const [payload, setPayload] = useState<AcademyOperationsPayload>({ schedules: [], announcements: [], assignments: [] });
   const payloadRef = useRef(payload); const savingRef = useRef(false); const loadedRef = useRef(false);
   const [status, setStatus] = useState<OperationsStatus>('loading'); const [isSaving, setIsSaving] = useState(false); const [storageWarning, setStorageWarning] = useState(false);
   useEffect(() => { payloadRef.current = payload; }, [payload]);
-  const load = useCallback(async () => { setStatus('loading'); const result = await operationsService.load(); loadedRef.current = true; setPayload(result.payload); payloadRef.current = result.payload; setStorageWarning(result.failed); setStatus(result.failed ? 'error' : 'ready'); }, []);
+  const load = useCallback(async () => {
+    setStatus('loading');
+    if (isLive) {
+      if (!liveAccount) { setPayload(emptyOperations); payloadRef.current = emptyOperations; loadedRef.current = false; setStatus('ready'); return; }
+      try { const next = await loadOperations(); setPayload(next); payloadRef.current = next; loadedRef.current = true; setStatus('ready'); } catch { setStatus('error'); }
+      return;
+    }
+    const result = await operationsService.load(); loadedRef.current = true; setPayload(result.payload); payloadRef.current = result.payload; setStorageWarning(result.failed); setStatus(result.failed ? 'error' : 'ready');
+  }, [liveAccount]);
+
+  /** Live writes: call the backend, then reload so coaches and players see what it now holds. */
+  const liveWrite = useCallback(async <T,>(run: () => Promise<T>): Promise<{ readonly result?: T; readonly payload?: AcademyOperationsPayload; readonly error?: string }> => {
+    if (savingRef.current) return { error: 'A change is already being saved.' };
+    if (!loadedRef.current) return { error: 'Schedules are still loading. Try again in a moment.' };
+    savingRef.current = true; setIsSaving(true);
+    try {
+      const result = await run();
+      const next = await loadOperations(); setPayload(next); payloadRef.current = next; setStorageWarning(false);
+      return { result, payload: next };
+    } catch (error) {
+      return { error: liveErrorMessage(error, 'The change could not be saved.') };
+    } finally { savingRef.current = false; setIsSaving(false); }
+  }, []);
   useEffect(() => { void load(); }, [load]);
   useEffect(() => { syncOperationUpdates(operationUpdates(payload, viewer)); }, [payload, syncOperationUpdates, viewer]);
   const persist = useCallback(async (next: AcademyOperationsPayload) => { if (savingRef.current || !loadedRef.current) return false; savingRef.current = true; setIsSaving(true); const saved = await operationsService.save(next); if (saved) { setPayload(next); payloadRef.current = next; setStorageWarning(false); } else setStorageWarning(true); savingRef.current = false; setIsSaving(false); return saved; }, []);
   const getSchedule = useCallback((id: string) => payload.schedules.find((item) => item.id === id), [payload.schedules]);
   const getSchedulesForCategory = useCallback((categoryId: string) => payload.schedules.filter((item) => item.categoryId === categoryId).sort((a, b) => b.date.localeCompare(a.date)), [payload.schedules]);
   const getAssignmentsForPlayer = useCallback((playerId: string, categoryId: string) => payload.assignments.filter((item) => item.targetIds.includes(playerId) || item.targetIds.includes(categoryId)).sort((a, b) => b.assignedAt.localeCompare(a.assignedAt)), [payload.assignments]);
-  const publishSchedule = useCallback(async (input: ScheduleInput): Promise<SaveResult<AcademySchedule>> => { const now = demoTimestamp(); const value: AcademySchedule = { ...input, id: input.id ?? `schedule-${Date.now()}`, publishedAt: now, source: 'coach-created' }; const next = { ...payloadRef.current, schedules: [value, ...payloadRef.current.schedules.filter((item) => item.id !== value.id)] }; return await persist(next) ? { value } : { error: 'The schedule could not be saved on this device.' }; }, [persist]);
-  const updateSchedule = useCallback(async (id: string, change: Partial<Pick<AcademySchedule, 'status' | 'notifiedAt'>>) => { const next = { ...payloadRef.current, schedules: payloadRef.current.schedules.map((item) => item.id === id ? { ...item, ...change } : item) }; return persist(next); }, [persist]);
+  const publishSchedule = useCallback(async (input: ScheduleInput): Promise<SaveResult<AcademySchedule>> => {
+    if (isLive) { const done = await liveWrite(() => liveOperationsWrites.publishSchedule(input)); const value = done.payload?.schedules.find((item) => item.id === done.result); return value ? { value } : { error: done.error ?? 'The schedule could not be saved.' }; }
+    const now = demoTimestamp(); const value: AcademySchedule = { ...input, id: input.id ?? `schedule-${Date.now()}`, publishedAt: now, source: 'coach-created' }; const next = { ...payloadRef.current, schedules: [value, ...payloadRef.current.schedules.filter((item) => item.id !== value.id)] }; return await persist(next) ? { value } : { error: 'The schedule could not be saved on this device.' }; }, [liveWrite, persist]);
+  const updateSchedule = useCallback(async (id: string, change: Partial<Pick<AcademySchedule, 'status' | 'notifiedAt'>>) => {
+    if (isLive) { const done = await liveWrite(() => change.status === 'cancelled' ? liveOperationsWrites.cancelSchedule(id) : liveOperationsWrites.notifySchedule(id)); return !done.error; }
+    const next = { ...payloadRef.current, schedules: payloadRef.current.schedules.map((item) => item.id === id ? { ...item, ...change } : item) }; return persist(next); }, [liveWrite, persist]);
   const cancelSchedule = useCallback((id: string) => updateSchedule(id, { status: 'cancelled', notifiedAt: demoTimestamp() }), [updateSchedule]);
   const notifySchedule = useCallback((id: string) => updateSchedule(id, { notifiedAt: demoTimestamp() }), [updateSchedule]);
-  const postAnnouncement = useCallback(async (input: AnnouncementInput): Promise<SaveResult<CoachAnnouncement>> => { const value: CoachAnnouncement = { ...input, id: `announcement-${Date.now()}`, publishedAt: demoTimestamp(), source: 'coach-created' }; const next = { ...payloadRef.current, announcements: [value, ...payloadRef.current.announcements] }; return await persist(next) ? { value } : { error: 'The announcement could not be saved on this device.' }; }, [persist]);
-  const assignSession = useCallback(async (input: AssignmentInput): Promise<SaveResult<AcademySessionAssignment>> => { if (!getLessonById(input.sessionId)) return { error: 'Select a valid Academy Session.' }; const value: AcademySessionAssignment = { ...input, id: `assignment-${Date.now()}`, assignedAt: demoTimestamp(), source: 'coach-created' }; const next = { ...payloadRef.current, assignments: [value, ...payloadRef.current.assignments] }; return await persist(next) ? { value } : { error: 'The Session assignment could not be saved on this device.' }; }, [persist]);
-  const resetOperations = useCallback(() => { setPayload(seedAcademyOperations); payloadRef.current = seedAcademyOperations; setStorageWarning(false); }, []);
+  const postAnnouncement = useCallback(async (input: AnnouncementInput): Promise<SaveResult<CoachAnnouncement>> => {
+    if (isLive) { const done = await liveWrite(() => liveOperationsWrites.postAnnouncement(academyId, input)); const value = done.payload?.announcements.find((item) => item.title === input.title && item.creatorId === input.creatorId); return value ? { value } : { error: done.error ?? 'The announcement could not be saved.' }; }
+    const value: CoachAnnouncement = { ...input, id: `announcement-${Date.now()}`, publishedAt: demoTimestamp(), source: 'coach-created' }; const next = { ...payloadRef.current, announcements: [value, ...payloadRef.current.announcements] }; return await persist(next) ? { value } : { error: 'The announcement could not be saved on this device.' }; }, [academyId, liveWrite, persist]);
+  const assignSession = useCallback(async (input: AssignmentInput): Promise<SaveResult<AcademySessionAssignment>> => { if (!getLessonById(input.sessionId)) return { error: 'Select a valid Academy Session.' };
+    if (isLive) { const done = await liveWrite(() => liveOperationsWrites.assignSession(input, squadIds)); const value = done.payload?.assignments.find((item) => item.sessionId === input.sessionId && item.assignedById === input.assignedById); return value ? { value } : { error: done.error ?? 'The Session assignment could not be saved.' }; }
+    const value: AcademySessionAssignment = { ...input, id: `assignment-${Date.now()}`, assignedAt: demoTimestamp(), source: 'coach-created' }; const next = { ...payloadRef.current, assignments: [value, ...payloadRef.current.assignments] }; return await persist(next) ? { value } : { error: 'The Session assignment could not be saved on this device.' }; }, [liveWrite, persist, squadIds]);
+  const resetOperations = useCallback(() => { if (isLive) return; setPayload(seedAcademyOperations); payloadRef.current = seedAcademyOperations; setStorageWarning(false); }, []);
   const value = useMemo(() => ({ ...payload, status, isSaving, storageWarning, getSchedule, getSchedulesForCategory, getAssignmentsForPlayer, publishSchedule, cancelSchedule, notifySchedule, postAnnouncement, assignSession, retry: load, resetOperations }), [assignSession, cancelSchedule, getAssignmentsForPlayer, getSchedule, getSchedulesForCategory, isSaving, load, notifySchedule, payload, postAnnouncement, publishSchedule, resetOperations, status, storageWarning]);
   return <AcademyOperationsContext.Provider value={value}>{children}</AcademyOperationsContext.Provider>;
 }

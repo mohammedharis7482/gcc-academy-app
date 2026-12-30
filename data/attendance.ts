@@ -1,5 +1,6 @@
 import { getSeedSquadPlayers, sharedAcademyData } from '@/data/academy';
 import { demoConfig } from '@/config/demo';
+import { backendConfig } from '@/config/backend';
 import { seedAcademyOperations } from '@/data/operations';
 import { AttendanceSessionDefinition, AttendanceStatus, PlayerAttendanceEntry, SessionAttendance } from '@/types/attendance';
 import { AcademySchedule } from '@/types/operations';
@@ -9,7 +10,7 @@ const weekdays = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Frida
 const months = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'] as const;
 
 /** Parses "4:30 PM–6:00 PM" into 24-hour start and end times. */
-function parseTimeRange(label: string): { readonly startTime: string; readonly endTime: string } {
+export function parseTimeRange(label: string): { readonly startTime: string; readonly endTime: string } {
   const to24 = (part: string) => {
     const match = part.trim().match(/^(\d{1,2}):(\d{2})\s*(AM|PM)$/i);
     if (!match) return '00:00';
@@ -29,7 +30,9 @@ export function toAttendanceSession(schedule: AcademySchedule): AttendanceSessio
   const [year, month, day] = schedule.date.split('-').map(Number);
   const valid = Boolean(year && month && day);
   const weekday = valid ? weekdays[new Date(Date.UTC(year, month - 1, day)).getUTCDay()] : '';
-  const today = demoConfig.timeline.currentDateIso;
+  // Demo builds measure against the scripted date; live builds against the real date.
+  const now = new Date();
+  const today = backendConfig.isLive ? `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}` : demoConfig.timeline.currentDateIso;
   return {
     id: schedule.id,
     squadId: schedule.categoryId,

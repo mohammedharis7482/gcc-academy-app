@@ -12,7 +12,7 @@ The RC2 build is a frontend demonstration. These limitations are intentional and
 
 ## Authentication and security
 
-- Demo builds validate local demo credentials only. Live builds sign in through the Supabase backend and the Admin module runs on live academy records; Coach and Player training data (attendance, feedback, plans, Sessions, Updates) moves to the backend in Phases 4b and 4c. Three demo accounts exist (one player, one coach, one admin); members enrolled by the Admin appear for coaches but cannot sign in until real authentication is built.
+- Demo builds validate local demo credentials only. Live builds sign in through the Supabase backend and the Admin module runs on live academy records; Coach training data (sessions, attendance, feedback, plans, updates, Session assignments) is live too; Player learning progress, read state and the remaining Updates feed move to the backend in Phase 4c. Three demo accounts exist (one player, one coach, one admin); members enrolled by the Admin appear for coaches but cannot sign in until real authentication is built.
 - Password recovery, account provisioning, token refresh, and server-side authorization are not implemented.
 - The build must not be used with real player, guardian, payment, or medical data.
 

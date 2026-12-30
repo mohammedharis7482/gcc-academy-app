@@ -4,6 +4,10 @@ import { useAcademyData } from '@/contexts/academy-data-context';
 import { useAcademyOperations } from '@/contexts/academy-operations-context';
 import { alignEntriesToRoster, createInitialDraft, defaultSessionForSquad, initialSubmittedAttendance, summarizeAttendance, toAttendanceSessions } from '@/data/attendance';
 import { attendanceService } from '@/services/attendance-service';
+import { liveErrorMessage } from '@/services/live-academy-records';
+import { loadAttendance, saveAttendance } from '@/services/live-training';
+import { useCurrentCoach, useLiveAccount } from '@/hooks/use-current-user';
+import { backendConfig } from '@/config/backend';
 import { AttendanceLoadStatus, AttendanceSessionDefinition, AttendanceStatus, AttendanceSummary, PlayerAttendanceComputed, PlayerAttendanceEntry, PlayerSubmittedAttendance, SessionAttendance } from '@/types/attendance';
 import { demoTimestamp } from '@/utils/demo-clock';
 
@@ -32,8 +36,12 @@ type AttendanceAction =
   | { readonly type: 'reset' };
 
 const defaultSessionId = 'training-1';
+const isLive = backendConfig.isLive;
 const defaultEntries = createInitialDraft(defaultSessionId, initialSubmittedAttendance);
 const initialState: AttendanceState = { records: initialSubmittedAttendance, loadStatus: 'loading', loadError: null, selectedSessionId: defaultSessionId, draftEntries: defaultEntries, baselineEntries: defaultEntries, isSaving: false, saveError: null };
+
+/** Live builds start with no records; the backend fills them in for the signed-in user. */
+const liveInitialState: AttendanceState = { ...initialState, records: [], draftEntries: [], baselineEntries: [] };
 
 function attendanceReducer(state: AttendanceState, action: AttendanceAction): AttendanceState {
   switch (action.type) {
@@ -112,7 +120,7 @@ function changeCount(counts: { present: number; absent: number; late: number }, 
 }
 
 export function AttendanceProvider({ children }: { readonly children: ReactNode }) {
-  const [state, dispatch] = useReducer(attendanceReducer, initialState);
+  const [state, dispatch] = useReducer(attendanceReducer, isLive ? liveInitialState : initialState);
   const { getPlayer, getSquadPlayers } = useAcademyData();
   const { schedules } = useAcademyOperations();
   const sessions = useMemo(() => toAttendanceSessions(schedules), [schedules]);
@@ -127,12 +135,27 @@ export function AttendanceProvider({ children }: { readonly children: ReactNode 
   const selectedRosterIds = useMemo(() => rosterIdsFor(state.selectedSessionId), [rosterIdsFor, state.selectedSessionId]);
   const draftEntries = useMemo(() => alignEntriesToRoster(state.draftEntries, selectedRosterIds), [selectedRosterIds, state.draftEntries]);
   const baselineEntries = useMemo(() => alignEntriesToRoster(state.baselineEntries, selectedRosterIds), [selectedRosterIds, state.baselineEntries]);
+  const liveAccount = useLiveAccount();
   const load = useCallback(async () => {
     dispatch({ type: 'load-start' });
+    if (isLive) {
+      if (!liveAccount) { dispatch({ type: 'load-success', records: [], storageFailed: false }); return; }
+      try { dispatch({ type: 'load-success', records: await loadAttendance(), storageFailed: false }); }
+      catch { dispatch({ type: 'load-success', records: [], storageFailed: true }); }
+      return;
+    }
     const result = await attendanceService.load();
     dispatch({ type: 'load-success', records: result.records, storageFailed: result.failed });
-  }, []);
+  }, [liveAccount]);
   useEffect(() => { void load(); }, [load]);
+
+  // Live: the scripted default session does not exist in the backend, so open the coach's current session.
+  const { primarySquad } = useCurrentCoach();
+  useEffect(() => {
+    if (!isLive || !primarySquad || getSession(state.selectedSessionId)) return;
+    const session = getDefaultSessionForSquad(primarySquad.id);
+    if (session) dispatch({ type: 'select-session', sessionId: session.id });
+  }, [getDefaultSessionForSquad, getSession, primarySquad, state.selectedSessionId]);
 
   const selectSession = useCallback((sessionId: string) => {
     if (!getSession(sessionId)) return false;
@@ -152,6 +175,17 @@ export function AttendanceProvider({ children }: { readonly children: ReactNode 
     dispatch({ type: 'save-start' });
     const savedAt = demoTimestamp();
     const record: SessionAttendance = { sessionId: session.id, squadId: session.squadId, date: session.date, startTime: session.startTime, endTime: session.endTime, coachId: session.coachId, entries: draftEntries.map((entry) => ({ ...entry, markedAt: entry.markedAt ?? savedAt })), savedAt, isSubmitted: true };
+    if (isLive) {
+      try {
+        await saveAttendance(session.id, record.entries);
+        const saved = (await loadAttendance()).find((item) => item.sessionId === session.id) ?? record;
+        dispatch({ type: 'save-success', record: saved });
+        return saved;
+      } catch (error) {
+        dispatch({ type: 'save-error', message: liveErrorMessage(error, 'Attendance could not be saved. Check your connection and try again.') });
+        return null;
+      } finally { savingRef.current = false; }
+    }
     const records = [...state.records.filter((item) => item.sessionId !== record.sessionId), record];
     const persisted = await attendanceService.save(records);
     if (!persisted) { savingRef.current = false; dispatch({ type: 'save-error', message: 'Attendance could not be saved on this device. Check storage and try again.' }); return null; }

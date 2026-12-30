@@ -16,7 +16,7 @@ the app's `package.json` is unchanged.
 npx supabase@3.8.0 start -x studio,imgproxy,logflare,vector,edge-runtime,realtime,supavisor,mailpit,postgres-meta,storage-api
 
 npx supabase@3.8.0 db reset     # rebuild from migrations + seed.sql
-npx supabase@3.8.0 test db      # access and workflow tests (pgTAP)
+npx supabase@3.8.0 test db      # access and workflow tests (pgTAP); run right after db reset, they count seed rows
 npx supabase@3.8.0 gen types typescript --local --schema public > types/database.ts
 npx supabase@3.8.0 stop
 ```

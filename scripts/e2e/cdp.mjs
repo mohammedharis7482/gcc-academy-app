@@ -60,7 +60,7 @@ export async function launch(port = 9333) {
       while (Date.now() < end) { if ((await api.text()).includes(needle)) return true; await sleep(250); }
       return false;
     },
-    /** Clicks the innermost visible element whose text is exactly `label` (or contains it when exact=false). */
+    /** Clicks the innermost visible element whose text is exactly `label` (or contains it when exact=false). nth = -1 picks the last match. */
     async click(label, { exact = true, nth = 0 } = {}) {
       const box = await evaluate(`(() => {
         const all = [...document.querySelectorAll('body *')].filter((el) => {
@@ -69,7 +69,7 @@ export async function launch(port = 9333) {
           return r.width > 0 && r.height > 0 && (${exact} ? t === ${JSON.stringify(label)} : t.includes(${JSON.stringify(label)}));
         });
         const leaves = all.filter((el) => !all.some((other) => other !== el && el.contains(other)));
-        const el = leaves[${nth}]; if (!el) return null;
+        const el = ${nth} < 0 ? leaves[leaves.length + ${nth}] : leaves[${nth}]; if (!el) return null;
         el.scrollIntoView({ block: 'center' });
         const r = el.getBoundingClientRect();
         return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
@@ -90,6 +90,15 @@ export async function launch(port = 9333) {
       if (!box) throw new Error(`No element for ${selector}`);
       for (const type of ['mousePressed', 'mouseReleased']) await send('Input.dispatchMouseEvent', { type, x: box.x, y: box.y, button: 'left', clickCount: 1 });
       await sleep(900);
+    },
+    /** Waits until an element matching the selector is on screen. */
+    async waitForSelector(selector, timeout = 8000) {
+      const end = Date.now() + timeout;
+      while (Date.now() < end) {
+        if (await evaluate(`[...document.querySelectorAll(${JSON.stringify(selector)})].some((el) => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0; })`)) return true;
+        await sleep(250);
+      }
+      return false;
     },
     tab(label) { return api.clickSelector(`[aria-label=${JSON.stringify(label)}]`); },
     tap(testId) { return api.clickSelector(`[data-testid=${JSON.stringify(testId)}]`); },

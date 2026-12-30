@@ -1,9 +1,12 @@
 import { createContext, ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 
 import { useAcademyData } from '@/contexts/academy-data-context';
+import { backendConfig } from '@/config/backend';
+import { liveErrorMessage } from '@/services/live-academy-records';
+import { loadAssessments, publishAssessment } from '@/services/live-training';
 import { useAdminData } from '@/contexts/admin-data-context';
 import { useAttendanceData } from '@/contexts/attendance-context';
-import { useCurrentCoach, useCurrentPlayer } from '@/hooks/use-current-user';
+import { useCurrentCoach, useCurrentPlayer, useLiveAccount } from '@/hooks/use-current-user';
 import { AdminCoach } from '@/types/admin';
 import { assessmentSkills } from '@/data/assessments';
 import { assessmentService } from '@/services/assessment-service';
@@ -13,6 +16,7 @@ import { useUpdates } from '@/contexts/updates-context';
 import { demoTimestamp } from '@/utils/demo-clock';
 
 type AssessmentLoadStatus = 'loading' | 'ready' | 'error';
+const isLive = backendConfig.isLive;
 interface PublishResult { readonly record?: CoachAssessment; readonly error?: string }
 interface AssessmentContextValue {
   readonly records: readonly CoachAssessment[];
@@ -72,12 +76,18 @@ export function AssessmentProvider({ children }: { readonly children: ReactNode 
   const [storageWarning, setStorageWarning] = useState(false);
   useEffect(() => { recordsRef.current = records; }, [records]);
 
+  const liveAccount = useLiveAccount();
   const load = useCallback(async () => {
     setStatus('loading');
+    if (isLive) {
+      if (!liveAccount) { setRecords([]); recordsRef.current = []; loadedRef.current = false; setStatus('ready'); return; }
+      try { const loaded = await loadAssessments(); setRecords(loaded); recordsRef.current = loaded; loadedRef.current = true; setStatus('ready'); } catch { setStatus('error'); }
+      return;
+    }
     const result = await assessmentService.load();
     loadedRef.current = true;
     setRecords(result.records); setStorageWarning(result.failed); setStatus(result.failed ? 'error' : 'ready');
-  }, []);
+  }, [liveAccount]);
   useEffect(() => { void load(); }, [load]);
   useEffect(() => { syncAssessmentUpdates(records.flatMap((record) => { const update = toUpdate(record, viewer?.id, getPlayer(record.playerId)?.name ?? 'Assigned player', getCoach(record.coachId)); return update ? [update] : []; })); }, [getCoach, getPlayer, records, syncAssessmentUpdates, viewer?.id]);
 
@@ -103,6 +113,16 @@ export function AssessmentProvider({ children }: { readonly children: ReactNode 
       strength, improvementArea, comment: draft.comment.trim(), developmentGoal: draft.developmentGoal ?? (draft.mode === 'quick-feedback' ? { title: improvementArea, progressValue: 0, dueLabel: 'Before the next review' } : undefined),
       recommendedLessonIds: draft.recommendedLessonIds.slice(0, 2), sessionId: getDefaultSessionForSquad(player.squadId)?.id ?? '', status: 'published', source: 'coach-created',
     };
+    if (isLive) {
+      try {
+        await publishAssessment(record);
+        const loaded = await loadAssessments(); setRecords(loaded); recordsRef.current = loaded;
+        // The newest assessment for this player is the one just published.
+        return { record: loaded.find((item) => item.playerId === record.playerId) ?? record };
+      } catch (error) {
+        return { error: liveErrorMessage(error, 'The feedback could not be published. Check your connection and try again.') };
+      } finally { savingRef.current = false; setIsSaving(false); }
+    }
     const next = [record, ...recordsRef.current.filter((item) => item.id !== record.id)];
     setRecords(next); recordsRef.current = next;
     const saved = await assessmentService.save(next);
@@ -110,7 +130,7 @@ export function AssessmentProvider({ children }: { readonly children: ReactNode 
     return saved ? { record } : { record, error: 'Saved for this session, but device persistence is unavailable.' };
   }, [author?.id, getDefaultSessionForSquad, getPlayer]);
 
-  const resetAssessments = useCallback(async () => { const result = await assessmentService.load(); const seeds = result.records.filter((item) => item.source === 'seed'); setRecords(seeds); recordsRef.current = seeds; await assessmentService.save(seeds); }, []);
+  const resetAssessments = useCallback(async () => { if (isLive) return; const result = await assessmentService.load(); const seeds = result.records.filter((item) => item.source === 'seed'); setRecords(seeds); recordsRef.current = seeds; await assessmentService.save(seeds); }, []);
   const value = useMemo(() => ({ records, status, isSaving, storageWarning, getAssessmentById, getPlayerAssessments, getLatestAssessment, getLatestFullAssessment, getRecommendedLessonIds: getRecommendedLessonIdsForPlayer, publish, retry: load, resetAssessments }), [getAssessmentById, getLatestAssessment, getLatestFullAssessment, getPlayerAssessments, getRecommendedLessonIdsForPlayer, isSaving, load, publish, records, resetAssessments, status, storageWarning]);
   return <AssessmentContext.Provider value={value}>{children}</AssessmentContext.Provider>;
 }
