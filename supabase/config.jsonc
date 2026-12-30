@@ -133,7 +133,8 @@
   "storage": {
     "enabled": true,
     // The maximum file size allowed (e.g. "5MB", "500KB").
-    "file_size_limit": "50MiB",
+    // Decision D10: Academy Session videos up to 200 MB (hosted free plan caps uploads at 50 MB; Pro needed).
+    "file_size_limit": "250MiB",
 
     // Uncomment to configure local storage buckets
     // "buckets": {

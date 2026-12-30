@@ -19,8 +19,17 @@ export const learningLessons: readonly LearningLesson[] = [
   { id: 'discipline-and-teamwork', title: 'Coach Talk: Discipline and Teamwork', description: 'Understand the daily habits that help the whole squad improve.', category: 'Coach Talks', coachName: 'Sandeep', coachRole: 'Technical Coach', durationMinutes: 8, initialWatchedMinutes: 0, thumbnail: 'positioning', suitableCategories: ['U10', 'U13', 'U15'], learningObjective: 'Connect personal discipline with trust, teamwork, and squad progress.', practicePoints: ['Arrive prepared', 'Listen actively', 'Encourage teammates', 'Respond positively'], coachNote: 'Choose one team-first action to demonstrate at the next session.', isRecommended: false, initialStatus: 'not-started', publishedDate: '3 July 2026' },
 ] as const;
 
+let catalogue: readonly LearningLesson[] = learningLessons;
+
+/**
+ * Live builds replace the built-in catalogue with the academy's published videos (LearningProvider
+ * calls this after loading), so every lookup — assignments, feedback, Updates — finds uploaded videos.
+ */
+export function setLessonCatalogue(lessons: readonly LearningLesson[]) { catalogue = lessons; }
+export function getLessonCatalogue(): readonly LearningLesson[] { return catalogue; }
+
 export function getLessonById(id: string): LearningLesson | undefined {
-  return learningLessons.find((lesson) => lesson.id === id);
+  return catalogue.find((lesson) => lesson.id === id);
 }
 
 export function getSessionTopic(lesson: LearningLesson): string {

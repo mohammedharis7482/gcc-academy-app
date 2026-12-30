@@ -1,6 +1,7 @@
 import { createContext, ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 
-import { getLessonById, learningLessons } from '@/data/learning';
+import { getLessonById, learningLessons, setLessonCatalogue } from '@/data/learning';
+import { loadLiveLessons } from '@/services/live-learning';
 import { learningService } from '@/services/learning-service';
 import { LearningLesson, LessonProgress } from '@/types/learning';
 import { readStoredValue, storageKeys, writeStoredValue } from '@/utils/app-storage';
@@ -48,6 +49,7 @@ export function LearningProvider({ children }: { children: ReactNode }) {
   // Live: progress belongs to the child being viewed (a parent may switch between children).
   const { session } = useProfile();
   const liveChild = isLive && session?.role === 'player' ? session.profileId ?? null : null;
+  const liveSignedIn = isLive && Boolean(session?.authUserId);
   const [loadState, setLoadState] = useState<LearningLoadState>('loading');
   // Progress is written only after stored progress has loaded, so an early tap cannot overwrite it.
   const loadedRef = useRef(false);
@@ -60,9 +62,13 @@ export function LearningProvider({ children }: { children: ReactNode }) {
     setLoadState('loading');
     try {
       if (isLive) {
-        const [loadedLessons, saved] = await Promise.all([learningService.getLessons(), liveChild ? loadVideoProgress(liveChild) : Promise.resolve({})]);
+        // The academy's published videos replace the built-in catalogue for every signed-in account.
+        if (!liveSignedIn) { setLessons([]); setProgress({}); loadedRef.current = false; setLoadState('ready'); return; }
+        const [loadedLessons, saved] = await Promise.all([loadLiveLessons(), liveChild ? loadVideoProgress(liveChild) : Promise.resolve({})]);
+        setLessonCatalogue(loadedLessons);
         setLessons(loadedLessons);
-        setProgress({ ...liveInitialProgress, ...saved });
+        const unwatched = Object.fromEntries(loadedLessons.map((lesson) => [lesson.id, { watchedMinutes: 0, status: 'not-started' as const }]));
+        setProgress({ ...unwatched, ...saved });
         loadedRef.current = Boolean(liveChild);
         setLoadState('ready');
         return;
@@ -75,7 +81,7 @@ export function LearningProvider({ children }: { children: ReactNode }) {
     } catch {
       setLoadState('error');
     }
-  }, [liveChild]);
+  }, [liveChild, liveSignedIn]);
   useEffect(() => { void loadLessons(); }, [loadLessons]);
   const getProgress = useCallback((lesson: LearningLesson) => progress[lesson.id] ?? (isLive ? { watchedMinutes: 0, status: 'not-started' as const } : { watchedMinutes: lesson.initialWatchedMinutes, status: lesson.initialStatus }), [progress]);
   const markComplete = useCallback((lessonId: string) => setProgress((current) => {

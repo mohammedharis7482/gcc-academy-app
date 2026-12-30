@@ -16,6 +16,7 @@ import { useToast } from '@/components/states/success-toast';
 import { adminDemoConfig } from '@/config/admin';
 import { demoConfig } from '@/config/demo';
 import { useAdminData } from '@/contexts/admin-data-context';
+import { useLearning } from '@/contexts/learning-context';
 import { useProfile } from '@/contexts/profile-context';
 import { adminLayout, adminTabBarMetrics } from '@/design/tokens/admin';
 import { colors, radius, shadows, spacing } from '@/design/tokens';
@@ -26,6 +27,7 @@ import { initialsOf } from '@/utils/admin-display';
 export default function AdminSettingsScreen() {
   const admin = useAdminData();
   const { session, logout } = useProfile();
+  const learning = useLearning();
   const router = useRouter();
   const navigateOnce = useSingleNavigation();
   const [logoutVisible, setLogoutVisible] = useState(false);
@@ -49,7 +51,7 @@ export default function AdminSettingsScreen() {
 
       <ProfileSection title="Academy Profile"><SurfaceCard><InfoRow icon="shield-star-outline" label="Academy" value={profile.name} /><InfoRow icon="card-account-details-outline" label="Registration" value={profile.registrationId} /><InfoRow icon="calendar-star" label="Established" value={String(profile.establishedYear)} /><InfoRow icon="map-marker-outline" label="Address" value={profile.address} /><InfoRow icon="soccer-field" label="Grounds" value={profile.grounds.join(', ')} /></SurfaceCard></ProfileSection>
 
-      <ProfileSection title="Academy Management"><SurfaceCard><ProfileMenuItem testID="admin-settings-squads" icon="account-group-outline" label="Squads and categories" supportingText={`${admin.squads.length} squads configured`} onPress={() => navigateOnce(() => router.push('/(admin)/squads'))} /><ProfileMenuItem testID="admin-settings-approvals" icon="clipboard-alert-outline" label="Approval queue" supportingText={`${admin.overview.pendingApprovals} waiting for a decision`} onPress={() => navigateOnce(() => router.push('/(admin)/approvals'))} /><ProfileMenuItem testID="admin-settings-reports" icon="chart-box-outline" label="Academy reports" supportingText="Attendance, collection, and capacity" onPress={() => navigateOnce(() => router.push('/(admin)/reports'))} /><ProfileMenuItem testID="admin-settings-announcement" icon="bullhorn-outline" label="Post announcement" supportingText={`${admin.announcements.length} published from this device`} onPress={() => navigateOnce(() => router.push('/(admin)/announcement/new'))} /></SurfaceCard></ProfileSection>
+      <ProfileSection title="Academy Management"><SurfaceCard><ProfileMenuItem testID="admin-settings-squads" icon="account-group-outline" label="Squads and categories" supportingText={`${admin.squads.length} squads configured`} onPress={() => navigateOnce(() => router.push('/(admin)/squads'))} /><ProfileMenuItem testID="admin-settings-videos" icon="play-box-multiple-outline" label="Academy Session library" supportingText={`${learning.lessons.length} videos for coaches to assign`} onPress={() => navigateOnce(() => router.push('/(admin)/videos'))} /><ProfileMenuItem testID="admin-settings-approvals" icon="clipboard-alert-outline" label="Approval queue" supportingText={`${admin.overview.pendingApprovals} waiting for a decision`} onPress={() => navigateOnce(() => router.push('/(admin)/approvals'))} /><ProfileMenuItem testID="admin-settings-reports" icon="chart-box-outline" label="Academy reports" supportingText="Attendance, collection, and capacity" onPress={() => navigateOnce(() => router.push('/(admin)/reports'))} /><ProfileMenuItem testID="admin-settings-announcement" icon="bullhorn-outline" label="Post announcement" supportingText={`${admin.announcements.length} published from this device`} onPress={() => navigateOnce(() => router.push('/(admin)/announcement/new'))} /></SurfaceCard></ProfileSection>
 
       <ProfileSection title="Contact"><SurfaceCard><InfoRow icon="phone-outline" label="Academy phone" value={profile.phone} /><InfoRow icon="email-outline" label="Academy email" value={profile.email} /></SurfaceCard></ProfileSection>
 

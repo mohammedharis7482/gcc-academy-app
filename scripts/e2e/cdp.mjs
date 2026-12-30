@@ -19,10 +19,11 @@ export async function launch(port = 9333) {
   if (!target) throw new Error('Chrome did not start');
   const ws = new WebSocket(target.webSocketDebuggerUrl);
   await new Promise((resolve, reject) => { ws.onopen = resolve; ws.onerror = reject; });
-  let id = 0; const pending = new Map(); const errors = [];
+  let id = 0; const pending = new Map(); const errors = []; let pendingFile = null;
   ws.onmessage = (event) => {
     const msg = JSON.parse(event.data);
     if (msg.id && pending.has(msg.id)) { pending.get(msg.id)(msg); pending.delete(msg.id); }
+    if (msg.method === 'Page.fileChooserOpened' && pendingFile) send('DOM.setFileInputFiles', { files: [pendingFile], backendNodeId: msg.params.backendNodeId });
     if (msg.method === 'Runtime.exceptionThrown') errors.push(msg.params.exceptionDetails?.exception?.description ?? msg.params.exceptionDetails?.text);
     if (msg.method === 'Runtime.consoleAPICalled' && msg.params.type === 'error') errors.push(msg.params.args.map((a) => a.value ?? a.description).join(' '));
   };
@@ -116,6 +117,8 @@ export async function launch(port = 9333) {
       await send('Input.insertText', { text: value });
       await sleep(200);
     },
+    /** The next file chooser the page opens receives this file (web document picker). */
+    async provideFile(path) { pendingFile = path; await send('Page.setInterceptFileChooserDialog', { enabled: true }); },
     async setStorage(entries) { await evaluate(`(() => { ${Object.entries(entries).map(([k, v]) => `localStorage.setItem(${JSON.stringify(k)}, ${JSON.stringify(JSON.stringify({ version: 1, value: v }))});`).join('')} })()`); },
     async clearStorage() { await evaluate('localStorage.clear()'); },
     async close() { ws.close(); proc.kill(); },

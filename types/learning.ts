@@ -21,6 +21,8 @@ export interface LearningLesson {
   readonly initialStatus: LessonStatus;
   readonly publishedDate: string;
   readonly completedDate?: string;
+  /** Live builds: the video file in Supabase Storage. Lessons without one use the preview player. */
+  readonly videoPath?: string;
 }
 
 export interface LessonProgress {
