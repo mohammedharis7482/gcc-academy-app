@@ -41,6 +41,7 @@ node scripts/e2e/smoke-reset.mjs
 | `smoke-live-admin` | Live build: each Admin action through the screens, confirmed in the database (run after `db reset`) |
 | `smoke-session-links` | Player opens Sessions from the Sessions tab and Home; coach opens one from Player Detail (guards against route clashes) |
 | `smoke-live-player` | Live build: live-only Updates, read state, Session progress, notification settings and the child switcher, confirmed in the database (run after `db reset`) |
+| `smoke-live-media` | Live build: Admin uploads a video, it is stored privately, plays from a signed link, progress is recorded, a parent cannot upload (`VIDEO_FIXTURE=<mp4>`; run after `db reset`) |
 | `smoke-live-coach` | Live build: schedule, attendance, session plan, feedback, update and Session assignment, confirmed in the database; the parent sees the results (run after `db reset`) |
 
 ## Live mode

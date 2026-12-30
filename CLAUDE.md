@@ -26,7 +26,9 @@ Three roles share one app:
   feedback and training plans load from `services/live-training.ts`; Session progress, read
   state, notification settings and a parent's children from `services/live-player.ts`. Live
   builds never show scripted demo content: the Updates feed is built only from live records,
-  and Home and Progress start from neutral values
+  and Home and Progress start from neutral values. The lesson catalogue comes from the `videos`
+  table (`services/live-learning.ts`); uploaded videos play with `expo-video`; phones register
+  for push in `components/common/push-bridge.tsx`
 
 The backend is in `supabase/` (Phase 2). Network calls go only through the Supabase client in
 `services/`; screens and components never call it directly.
@@ -55,7 +57,8 @@ Pinned to **Expo SDK 54**. Do not upgrade the SDK or any major dependency.
 - New Architecture enabled; typed routes and React Compiler are on
 - No state library, no UI kit — React Context and the local component library only
 - Backend access only through `@supabase/supabase-js` (approved for Phase 3); OTA updates
-  through `expo-updates`; unit tests with `jest-expo`
+  through `expo-updates`; unit tests with `jest-expo`; Phase 5 added `expo-video`,
+  `expo-document-picker` and `expo-notifications`
 
 Never add a dependency. If a task seems to need one, stop and ask.
 
@@ -313,8 +316,8 @@ media and notifications → payments → content → device QA and release.
 
 ## 14. Known gaps
 
-- Session video chain starts at Coach assignment: there is no Admin video upload or
-  library yet (planned with media in Phase 5)
+- Video upload, push registration and notification delivery are built but untested on a
+  real phone (needs a device build, the hosted project and Apple/Google push credentials)
 - Demo builds still fall back to Ayaan's scripted history on Home and Progress (live builds
   start from neutral values)
 - Only three demo accounts can sign in. Members enrolled by the Admin appear for

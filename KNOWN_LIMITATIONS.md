@@ -18,8 +18,8 @@ The RC2 build is a frontend demonstration. These limitations are intentional and
 
 ## Communication and media
 
-- Updates are generated locally; real push notifications are not sent.
-- Session playback is a thumbnail-based simulated experience, not production video streaming. Coaches assign existing Academy Sessions; there is no Admin video upload yet.
+- Demo builds generate updates locally and send no push notifications. Connected builds queue and send push notifications through the backend; delivery to phones still needs a device build and Apple/Google push credentials.
+- Demo builds use a preview player. Connected builds play videos the Admin uploads; the built-in sample Sessions have no video file and keep the preview.
 - Coach–parent messaging, comments, and social interactions are outside MVP scope.
 
 ## Payments and administration

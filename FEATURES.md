@@ -4,6 +4,9 @@ This document describes the GCC Football Academy frontend MVP prepared for clien
 
 ## Shared application foundation
 
+- Push notifications in connected builds: training changes, coach feedback, assigned Sessions, announcements and fee reminders, each switchable in Notification Settings
+- Uploaded Academy Sessions play in the app; others show a preview
+
 - One sign-in for Player/Parent, Coach, and Admin; every screen follows the signed-in account
 - Protected Expo Router route groups
 - Persistent mock session restoration and logout
@@ -103,15 +106,13 @@ This document describes the GCC Football Academy frontend MVP prepared for clien
 - Approvals: enrolments, squad transfers, fee concessions, and coach leave
 - Reports: money summary, spending by category, collection, capacity, and squad performance
 - Announcements to all players, selected squads, or coaching staff
+- Academy Session library: upload videos for coaches to assign (connected builds)
 
 ## Deliberately excluded from this frontend MVP
 
 - Backend APIs and multi-device synchronization
 - Real payment processing
-- Push notification delivery
-- Production video streaming
 - Coach–parent chat
-- Admin video upload and library management
 - Report exports
 - QR, GPS, or biometric attendance
 - Full Malayalam localization

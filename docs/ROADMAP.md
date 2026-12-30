@@ -246,7 +246,7 @@ About **14–18 weeks** in total, depending on client response times and whether
 | 2 Backend foundation | Built and tested locally (`supabase/`): schema, access rules, views, write functions, audit log, seed, 36 passing database tests, generated types. Hosted project not created yet |
 | 3 Connect the app | Done locally: demo/live build switch, real sign-in (staff email + password, parent phone code), session restore and logout through Supabase, `expo-updates` and EAS channels, `jest-expo` unit tests. Verified on web against the local backend; device check pending with Phase 0's |
 | 4 Live modules | 4a Admin done locally: academy records load from Supabase and every Admin write calls the backend (21 live checks, confirmed in the database). 4b Coach done locally: schedules, attendance, feedback, training plans, coach updates and Session assignments read and write the backend (17 live checks). 4c Player done locally: Session progress, read state, notification settings and the child switcher are live; the Updates feed comes only from live records; Home and Progress start empty instead of showing scripted history (13 live checks). Phase 4 complete locally |
-| 5 Media and notifications | Not started |
+| 5 Media and notifications | Built and tested locally: Admin video library with upload, real playback, push registration, notification queue with event triggers and fee reminders, send-push Edge Function. Phone delivery needs a device build, the hosted project and store accounts |
 | 6 Payments | Not started |
 | 7 Content complete | Not started |
 | 8 QA and release | Not started |
